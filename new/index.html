@@ -16413,14 +16413,15 @@ window.__acid = ACID;
       if(zoneAir && !said.a){ said.a = 1; toast('The air is thin. Glowing crystals and plants give fresh air.'); }
       const gi = st.gate || 0;
       if(guard && (guard.hp <= 0 || enemies.indexOf(guard) < 0)){ st.gate = Math.max(st.gate || 0, guardGate + 1); try{ persist(); toast(GATES[guardGate].name.toUpperCase() + ' IS DEFEATED! The way down is open.'); }catch(e){} if(guardGate === 3) ending(); guard = null; guardGate = -1; }
-      if(gi < GATES.length){ const gd = coreStart*GATES[gi].f + (gi === 3 ? 10 : 0);
+      if(false && gi < GATES.length){ const gd = coreStart*GATES[gi].f + (gi === 3 ? 10 : 0);
         if(d >= gd - 2 && !guard) spawnGuard(gi);
         if(guard && P.y < -(gd - 3)){ P.y = -(gd - 3); P.vy = 0; } }
       // secrets: found when you dig into one; a signal tells you how close the nearest is
       let near = 1e9; SECRETS.forEach((s, i)=>{ if(s.x === undefined || st.sec[i]) return; const dd = Math.hypot(P.x - (s.x + .5), P.y - s.y, P.z - (s.z + .5)); near = Math.min(near, dd);
         if(dd < 3){ st.sec[i] = 1; try{ save.coins += 400*(i + 1); persist(); toast('SECRET FOUND: ' + s[0] + '. ' + s[1]); }catch(e){} } });
       const found = Object.keys(st.sec).length;
-      let line; if(guard && !guard.dead) line = 'GUARDIAN: ' + GATES[guardGate].name + ' blocks the way. Defeat it!'; else if(gi >= GATES.length) line = 'You reached the Core. Dig anywhere you like!'; else line = 'MISSION: dig to the Core. Next guardian: ' + GATES[gi].name + ' at ' + Math.round(coreStart*GATES[gi].f) + ' m (you: ' + Math.round(d) + ' m)';
+      if(d >= coreStart + 1){ st.gate = 4; ending(); }
+      let line; if(st.ended) line = 'You reached the Core. Dig anywhere you like!'; else line = 'MISSION: dig to the Core at ' + Math.round(coreStart) + ' m (you: ' + Math.round(d) + ' m)';
       if(zoneHeat) line += '   HEAT ' + Math.round(heat) + '%'; if(zoneAir) line += '   AIR ' + Math.round(air) + '%';
       line += '   AREAS ' + Object.keys(st.area).length + '/3   EGGS ' + Object.keys(st.egg).length + '/5   SECRETS ' + found + '/8' + (near < 60 && found < 8 ? ' (signal: ' + Math.round(near) + ' m)' : '');
       hud.textContent = line; hud.style.display = 'block'; hud.style.color = (heat >= 100 || air <= 0) ? '#ff9a8a' : '#ffe9b8';
@@ -16430,7 +16431,7 @@ window.__acid = ACID;
 })();
 /* LN-newcore end */
 
-try{ document.body.insertAdjacentHTML("beforeend",'<div id="newtag">Deep Chaos Diggers NEW 3</div>'); }catch(e){}
+try{ document.body.insertAdjacentHTML("beforeend",'<div id="newtag">Deep Chaos Diggers NEW 4</div>'); }catch(e){}
 
 
 
