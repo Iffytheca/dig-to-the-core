@@ -16360,7 +16360,8 @@ window.__acid = ACID;
                      ['The First Pickaxe', 'The very first pickaxe, stuck in a stone. It looks happy to see you.']];
     const AREAS = [['The Hidden Grotto', 'A glowing grotto no map shows. Soft light, still water, and nobody home.', 60, 70, 3],
                    ['The Secret Mine Camp', 'An old miners\' camp: bunks, a lantern and a sign: GONE TO THE CORE, BACK SOON.', 200, 85, 4],
-                   ['The Buried Temple', 'A temple of stone columns buried long ago. The walls show a tiny drill. It is a sacred drill.', 340, 100, 5]];
+                   ['The Buried Temple', 'A temple of stone columns buried long ago. The walls show a tiny drill. It is a sacred drill.', 340, 100, 5],
+                   ['Newton\'s Underground Study', 'A cosy study with a desk and one apple. A note says: Gravity works down here too. - I. Newton', 15, 40, 1]];
     st.area = st.area || {}; st.egg = st.egg || {};
     const eggs = {konami:'Cheat code accepted. Nothing happens. Good job.', still:'You stood so still that a tree moved a little closer.', boing:'Boing boing boing. Your legs are tired.', hundred:'100 meters! A tiny crowd cheers underground.', apple:'An apple falls on your head. Isaac Newton nods happily.'};
     const egg = k=>{ if(st.egg[k]) return; st.egg[k] = 1; try{ save.coins += 150; persist(); toast('EASTER EGG: ' + eggs[k]); burst(P.x, P.y + 1, P.z, 9, 24); }catch(e){} };
@@ -16387,7 +16388,7 @@ window.__acid = ACID;
         for(let x = -2; x <= 2; x++) for(let z = -2; z <= 2; z++) for(let y = 0; y <= 3; y++){ try{ setBlock(cx + x, -(cy + y + 1), cz + z, 0); }catch(e){} }
         try{ if(G) setBlock(cx, -(cy), cz, G); }catch(e){} }); }
     function buildAreas(){ if(st.areasBuilt || !org || !coreStart) return; st.areasBuilt = 1; const G = gem();
-      AREAS.forEach((a, i)=>{ const ang = 1.1 + i*2.1, r = a[3], cx = Math.round(org.x + Math.cos(ang)*r), cz = Math.round(org.z + Math.sin(ang)*r), cy = Math.round(1 - Math.round(coreStart*[.3,.55,.8][i])); a.x = cx; a.y = cy; a.z = cz;
+      AREAS.forEach((a, i)=>{ const ang = 1.1 + i*2.1, r = a[3], cx = Math.round(org.x + Math.cos(ang)*r), cz = Math.round(org.z + Math.sin(ang)*r), cy = Math.round(1 - Math.round(coreStart*[.3,.55,.8,.16][i])); a.x = cx; a.y = cy; a.z = cz;
         for(let x = -5; x <= 5; x++) for(let z = -5; z <= 5; z++) for(let y = 0; y <= 5; y++){ try{ setBlock(cx + x, -(cy + y + 1), cz + z, 0); }catch(e){} }
         for(const [x, z] of [[-4,-4],[4,-4],[-4,4],[4,4]]) for(let y = 0; y <= 4; y++){ try{ setBlock(cx + x, -(cy + y + 1), cz + z, (y === 4 && G) ? G : 3); }catch(e){} }
         for(let k = 0; k < a[4]; k++){ try{ if(G) setBlock(cx - 1 + k, -(cy + 1), cz, G); }catch(e){} } }); }
@@ -16423,7 +16424,7 @@ window.__acid = ACID;
       if(d >= coreStart + 1){ st.gate = 4; ending(); }
       let line; if(st.ended) line = 'You reached the Core. Dig anywhere you like!'; else line = 'MISSION: dig to the Core at ' + Math.round(coreStart) + ' m (you: ' + Math.round(d) + ' m)';
       if(zoneHeat) line += '   HEAT ' + Math.round(heat) + '%'; if(zoneAir) line += '   AIR ' + Math.round(air) + '%';
-      line += '   AREAS ' + Object.keys(st.area).length + '/3   EGGS ' + Object.keys(st.egg).length + '/5   SECRETS ' + found + '/8' + (near < 60 && found < 8 ? ' (signal: ' + Math.round(near) + ' m)' : '');
+      line += '   AREAS ' + Object.keys(st.area).length + '/4   EGGS ' + Object.keys(st.egg).length + '/5   SECRETS ' + found + '/8' + (near < 60 && found < 8 ? ' (signal: ' + Math.round(near) + ' m)' : '');
       hud.textContent = line; hud.style.display = 'block'; hud.style.color = (heat >= 100 || air <= 0) ? '#ff9a8a' : '#ffe9b8';
     }catch(e){} }, 250);
     window.__newCore = {layers:()=>LAYERS.map(l=>l.name+':'+l.th), st, GATES, SECRETS, spawnGuard, ending};
@@ -16431,7 +16432,54 @@ window.__acid = ACID;
 })();
 /* LN-newcore end */
 
-try{ document.body.insertAdjacentHTML("beforeend",'<div id="newtag">Deep Chaos Diggers NEW 4</div>'); }catch(e){}
+/* LN-moreglow start (run): MORE LIGHTING (Irfan 2026-12-01). Glowing blocks (magma, crystals, diamond, glow ores, lamps) now really light up the cave around them: 3 pooled lights follow the brightest glowing blocks nearest to you. Plus a soft headlamp when you are underground. */
+(function(){
+  try{ window.__played = true;
+    const pool = [], N = 3;
+    for(let i=0;i<N;i++){ const l = new THREE.PointLight(0xffffff, 0, 16, 1.4); l.__keep = true; l.userData.t = 0; scene.add(l); pool.push(l); }
+    const head = new THREE.PointLight(0xfff0d0, 0, 34, 1.3); head.__keep = true; camera.add(head); head.position.set(0, .2, .1);
+    const sky = new THREE.PointLight(0xfff0c0, 0, 30, 1.2); sky.__keep = true; camera.add(sky); sky.position.set(0, 1.2, 0); let roof = 99;
+    let ids = [], idt = 0, tgt = pool.map(()=>({x:0,y:0,z:0,i:0,c:0xffffff}));
+    function refreshIds(){ ids = []; BLOCKS.forEach((b, i)=>{ if(b && b.glow >= .3) ids.push(i); }); idt = performance.now(); }
+    const isG = id=>{ const b = BLOCKS[id]; return b && b.glow >= .3; };
+    function scan(){
+      if(typeof realm !== 'undefined' && realm !== 0) return;
+      if(!window.__played || !locked) return;
+      { const x = Math.floor(P.x), z = Math.floor(P.z), y0 = Math.floor(P.y) + 2; roof = 99; let solid = 0; for(let Y = y0; Y < y0 + 40; Y++){ const id = get(x, -(Y + 1), z); if(id){ solid++; roof = Math.min(roof, Y - y0); } } roof = solid ? roof + solid*1.0 : 99; }
+      if(performance.now() - idt > 10000 || !ids.length) refreshIds();
+      const px = Math.floor(P.x), pz = Math.floor(P.z), py = Math.floor(P.y), found = [];
+      for(let x = px - 9; x <= px + 9; x++) for(let z = pz - 9; z <= pz + 9; z++){
+        for(let Y = py - 6; Y <= py + 9; Y++){
+          const id = get(x, -(Y + 1), z); if(!id || !isG(id)) continue;
+          const d = (x - P.x)**2 + (z - P.z)**2 + (Y - P.y)**2; found.push([d, x, Y, z, id]);
+        }
+      }
+      found.sort((a, b)=>a[0] - b[0]);
+      const pick = [];
+      for(const f of found){ if(pick.every(p=>Math.hypot(p[1] - f[1], p[2] - f[2], p[3] - f[3]) > 5)){ pick.push(f); if(pick.length >= N) break; } }
+      tgt.forEach((t, i)=>{ const f = pick[i]; if(f){ const b = BLOCKS[f[4]], c = b.base || [255, 220, 160]; t.x = f[1] + .5; t.y = f[2] + .8; t.z = f[3] + .5; t.i = Math.min(2.2, .9 + b.glow*1.3); t.c = ((Math.min(255, c[0] + 60) << 16) | (Math.min(255, c[1] + 60) << 8) | Math.min(255, c[2] + 60)); t.on = 1; } else t.on = 0; });
+    }
+    setInterval(()=>{ try{ scan(); }catch(e){} }, 450);
+    let last = performance.now();
+    (function tick(now){
+      requestAnimationFrame(tick); const dt = Math.min(.1, (now - last)/1000); last = now;
+      try{
+        pool.forEach((l, i)=>{ const t = tgt[i]; const want = t.on ? t.i : 0;
+          if(t.on && l.intensity < .05){ l.position.set(t.x, t.y, t.z); l.color.setHex(t.c); }
+          else if(t.on){ l.position.lerp(tmp.set(t.x, t.y, t.z), Math.min(1, dt*6)); l.color.lerp(col.setHex(t.c), Math.min(1, dt*4)); }
+          l.intensity += (want - l.intensity)*Math.min(1, dt*5); });
+        const under = (typeof realm !== 'undefined' && realm === 0) ? Math.max(0, Math.min(1, (-P.y + 2)/12)) : .6;
+        { const sn = window.__perf && window.__perf.sun, day = sn ? Math.min(1, sn.intensity/.8) : .5; const leak = roof >= 99 ? 0 : Math.max(0, 1 - roof/16); sky.intensity += (day*leak*1.1*(typeof realm !== 'undefined' && realm === 0 ? 1 : 0) - sky.intensity)*Math.min(1, dt*3); }
+        head.intensity += (under*.9 - head.intensity)*Math.min(1, dt*3);
+      }catch(e){}
+    })(performance.now());
+    const tmp = new THREE.Vector3(), col = new THREE.Color();
+    window.__moreglow = {pool, head, sky, scan, tgt};
+  }catch(e){ console.warn('LN-moreglow', e); }
+})();
+/* LN-moreglow end */
+
+try{ document.body.insertAdjacentHTML("beforeend",'<div id="newtag">Deep Chaos Diggers NEW 5</div>'); }catch(e){}
 
 
 
