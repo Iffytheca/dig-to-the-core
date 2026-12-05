@@ -1481,6 +1481,11 @@ const ALL_LAYERS = [
   {name:'Dirt',       th:5, h:3.5, v:4,    base:[102,72,50],  amp:24, sp:[[132,110,90],[78,54,38]],         p:.14, glow:0},
   {name:'Tough Dirt', th:5, h:6,   v:8,    base:[76,56,42],   amp:22, sp:[[120,118,112],[52,38,28]],        p:.2,  glow:0},
   {name:'Clay',       th:5, h:9,   v:15,   base:[178,112,92], amp:12, sp:[[160,96,80],[196,134,112]],       p:.12, glow:0},
+  {name:'Laterite',   th:5, h:7.5, v:11,   base:[184,82,44],  amp:20, sp:[[224,120,60],[120,48,30],[200,150,70]], p:.14, glow:0},
+  {name:'Saprolite',  th:5, h:12,  v:20,   base:[150,136,100],amp:20, sp:[[190,170,120],[104,112,92],[214,150,100]], p:.15, glow:0},
+  {name:'Saprock',    th:6, h:13.5, v:24,  base:[138,132,108], amp:22, sp:[[172,160,128],[92,98,86],[196,122,70]], p:.18, glow:0},
+  {name:'Granite',    th:6, h:20,  v:38,  base:[156,126,118], amp:26, sp:[[214,184,174],[92,72,68],[40,40,44]], p:.34, glow:0},
+  {name:'Dolerite',  th:6, h:25,  v:50,   base:[84,88,100],  amp:22, sp:[[58,60,74],[116,122,140]],        p:.2,  glow:0},
   {name:'Rock',       th:6, h:15,  v:28,   base:[128,128,132],amp:26, sp:[[90,90,96],[165,165,170]],        p:.18, glow:0},
   {name:'Hard Rock',  th:6, h:25,  v:50,   base:[84,88,100],  amp:22, sp:[[58,60,74],[116,122,140]],        p:.2,  glow:0},
   {name:'Bedrock',    th:6, h:45,  v:90,   base:[38,38,44],   amp:16, sp:[[18,18,22],[66,64,72]],           p:.25, glow:0},
@@ -1899,28 +1904,28 @@ const layerStart = []; { let a = 0; LAYERS.forEach(l=>{ layerStart.push(a); a +=
 // hosts = layers they can be found in, veins = how many clusters per host layer, size = [min,max] blocks per cluster.
 const REAL_ORES = [
   // ---- ores ----
-  {cat:'ore',      name:'Copper',   hosts:['Dirt','Tough Dirt','Clay'],                       veins:14, size:[2,5], v:14,   col:[222,128,66],  p:.34, glow:0},
-  {cat:'ore',      name:'Coal',     hosts:['Tough Dirt','Clay','Rock'],                       veins:14, size:[3,6], v:22,   col:[28,28,34],    p:.45, glow:0},
-  {cat:'ore',      name:'Iron',     hosts:['Clay','Rock','Hard Rock'],                        veins:12, size:[2,5], v:45,   col:[214,176,150], p:.34, glow:0},
-  {cat:'ore',      name:'Silver',   hosts:['Rock','Hard Rock','Bedrock'],                     veins:9,  size:[2,4], v:85,   col:[222,228,240], p:.34, glow:.05},
-  {cat:'ore',      name:'Gold',     hosts:['Rock','Hard Rock','Bedrock','Hot Rock'],          veins:8,  size:[2,4], v:140,  col:[255,214,64],  p:.36, glow:.12},
+  {cat:'ore',      name:'Copper',   hosts:['Dirt','Tough Dirt','Clay','Laterite','Saprolite'],                       veins:14, size:[2,5], v:14,   col:[222,128,66],  p:.34, glow:0},
+  {cat:'ore',      name:'Coal',     hosts:['Tough Dirt','Clay','Laterite','Saprolite','Rock'],                       veins:14, size:[3,6], v:22,   col:[28,28,34],    p:.45, glow:0},
+  {cat:'ore',      name:'Iron',     hosts:['Clay','Laterite','Saprolite','Rock','Hard Rock','Saprock','Granite','Dolerite'],                        veins:12, size:[2,5], v:45,   col:[214,176,150], p:.34, glow:0},
+  {cat:'ore',      name:'Silver',   hosts:['Rock','Hard Rock','Saprock','Granite','Dolerite','Bedrock'],                     veins:9,  size:[2,4], v:85,   col:[222,228,240], p:.34, glow:.05},
+  {cat:'ore',      name:'Gold',     hosts:['Rock','Hard Rock','Saprock','Granite','Dolerite','Bedrock','Hot Rock'],          veins:8,  size:[2,4], v:140,  col:[255,214,64],  p:.36, glow:.12},
   {cat:'ore',      name:'Titanium', hosts:['Bedrock','Silicate Rock','Hot Rock'],             veins:7,  size:[2,4], v:260,  col:[160,176,214], p:.34, glow:.08},
-  {cat:'ore',      name:'Diamond',  hosts:['Hard Rock','Bedrock','Hot Rock','Silicate Rock'], veins:5,  size:[1,3], v:450,  col:[90,240,240],  p:.3,  glow:.35},
+  {cat:'ore',      name:'Diamond',  hosts:['Hard Rock','Saprock','Granite','Dolerite','Bedrock','Hot Rock','Silicate Rock'], veins:5,  size:[1,3], v:450,  col:[90,240,240],  p:.3,  glow:.35},
   {cat:'ore',      name:'Mythril',  hosts:['Magma','Hot Metal'],                              veins:6,  size:[2,3], v:900,  col:[120,255,200], p:.34, glow:.45},
   // ---- glowing crystals ----
-  {cat:'crystal',  name:'Amethyst', hosts:['Hard Rock','Bedrock','Silicate Rock'],            veins:5,  size:[1,3], v:200,  col:[184,102,255], p:.4,  glow:.5},
-  {cat:'crystal',  name:'Emerald',  hosts:['Rock','Hard Rock','Bedrock'],                     veins:4,  size:[1,3], v:300,  col:[60,230,120],  p:.4,  glow:.45},
+  {cat:'crystal',  name:'Amethyst', hosts:['Hard Rock','Saprock','Granite','Dolerite','Bedrock','Silicate Rock'],            veins:5,  size:[1,3], v:200,  col:[184,102,255], p:.4,  glow:.5},
+  {cat:'crystal',  name:'Emerald',  hosts:['Rock','Hard Rock','Saprock','Granite','Dolerite','Bedrock'],                     veins:4,  size:[1,3], v:300,  col:[60,230,120],  p:.4,  glow:.45},
   {cat:'crystal',  name:'Sapphire', hosts:['Bedrock','Silicate Rock','Hot Rock'],             veins:4,  size:[1,3], v:380,  col:[70,120,255],  p:.4,  glow:.5},
   {cat:'crystal',  name:'Ruby',     hosts:['Silicate Rock','Hot Rock','Magma'],               veins:4,  size:[1,3], v:500,  col:[255,60,84],   p:.4,  glow:.55},
   {cat:'crystal',  name:'Core',     hosts:['Core','Deeper Core'],                             veins:5,  size:[1,3], v:2500, col:[255,255,210], p:.45, glow:.9},
   // ---- treasure (value is a gamble: half to double) ----
-  {cat:'treasure', name:'Treasure Chest', hosts:['Dirt','Clay','Rock','Hard Rock','Bedrock','Hot Rock'], veins:2, size:[1,1], v:750,  col:[255,196,60], p:.55, glow:.15},
-  {cat:'treasure', name:'Ancient Relic',  hosts:['Hard Rock','Silicate Rock','Magma','Hot Metal'],       veins:1, size:[1,1], v:1800, col:[255,236,140],p:.55, glow:.4},
+  {cat:'treasure', name:'Treasure Chest', hosts:['Dirt','Clay','Laterite','Saprolite','Rock','Hard Rock','Saprock','Granite','Dolerite','Bedrock','Hot Rock'], veins:2, size:[1,1], v:750,  col:[255,196,60], p:.55, glow:.15},
+  {cat:'treasure', name:'Ancient Relic',  hosts:['Hard Rock','Saprock','Granite','Dolerite','Silicate Rock','Magma','Hot Metal'],       veins:1, size:[1,1], v:1800, col:[255,236,140],p:.55, glow:.4},
   // ---- fossils ----
-  {cat:'fossil',   name:'Trilobite',  hosts:['Tough Dirt','Clay'],       veins:5, size:[1,2], v:200, col:[236,228,204], p:.2,  glow:0},
-  {cat:'fossil',   name:'Fossil',     hosts:['Clay','Rock','Hard Rock'], veins:6, size:[1,3], v:300, col:[238,230,206], p:.2,  glow:0},
-  {cat:'fossil',   name:'Amber',      hosts:['Rock','Hard Rock'],        veins:4, size:[1,2], v:350, col:[255,166,36],  p:.45, glow:.2},
-  {cat:'fossil',   name:'Ammonite',   hosts:['Hard Rock','Bedrock'],     veins:4, size:[1,2], v:450, col:[232,214,170], p:.3,  glow:0},
+  {cat:'fossil',   name:'Trilobite',  hosts:['Tough Dirt','Clay','Laterite','Saprolite'],       veins:5, size:[1,2], v:200, col:[236,228,204], p:.2,  glow:0},
+  {cat:'fossil',   name:'Fossil',     hosts:['Clay','Laterite','Saprolite','Rock','Hard Rock','Saprock','Granite','Dolerite'], veins:6, size:[1,3], v:300, col:[238,230,206], p:.2,  glow:0},
+  {cat:'fossil',   name:'Amber',      hosts:['Rock','Hard Rock','Saprock','Granite','Dolerite'],        veins:4, size:[1,2], v:350, col:[255,166,36],  p:.45, glow:.2},
+  {cat:'fossil',   name:'Ammonite',   hosts:['Hard Rock','Saprock','Granite','Dolerite','Bedrock'],     veins:4, size:[1,2], v:450, col:[232,214,170], p:.3,  glow:0},
   {cat:'fossil',   name:'Dragon Bone',hosts:['Silicate Rock','Hot Rock'],veins:3, size:[1,2], v:1200,col:[210,230,210], p:.3,  glow:.1}
 ];
 const FUNNY_ORES = [
@@ -16365,7 +16370,7 @@ window.__acid = ACID;
         if(ev.key.length === 1){ typed = (typed + k).slice(-6); if(typed === 'newton') egg('apple'); } }catch(e){} }); }
     let lastMove = now(), lx = 0, lz = 0;
     let coreStart = 0, lastLen = -1, org = null, secT = 0;
-    const calcCore = ()=>{ try{ if(typeof LAYERS === 'undefined' || !LAYERS.length) return; if(LAYERS.length === lastLen && coreStart) return; lastLen = LAYERS.length; let c = 0; for(const L of LAYERS){ if((L.name || '') === 'Core') break; c += (L.h || 0); } coreStart = c; }catch(e){} };
+    const calcCore = ()=>{ try{ if(typeof LAYERS === 'undefined' || !LAYERS.length) return; if(LAYERS.length === lastLen && coreStart) return; lastLen = LAYERS.length; let c = 0; for(const L of LAYERS){ if((L.name || '') === 'Core') break; c += (L.th || 0); } coreStart = c; }catch(e){} };
     const depthM = ()=>{ const t = (document.getElementById('depth') || {}).textContent || '0'; return parseFloat(String(t).replace(/[^0-9.]/g, '')) || 0; };
     const onEarth = ()=>{ try{ return typeof realm === 'undefined' || realm === 0; }catch(e){ return true; } };
     let heat = 0, air = 100, tickT = now(), hurtAcc = 0, scanT = 0, cool = false, fresh = false, guard = null, guardGate = -1, said = {}, built = false;
@@ -16377,12 +16382,12 @@ window.__acid = ACID;
     const gem = ()=>{ let id = BLOCKS.findIndex(b=>b && /Diamond|Gold Block|Ruby|Emerald/.test(b.name || '')); if(id < 1) id = BLOCKS.findIndex(b=>b && b.glow >= .5); return id < 1 ? 0 : id; };
     function buildSecrets(){ if(built || !org || !coreStart) return; built = true;
       const G = gem();
-      SECRETS.forEach((s, i)=>{ const a = i*Math.PI/4 + .4, r = 16 + i*6, cx = Math.round(org.x + Math.cos(a)*r), cz = Math.round(org.z + Math.sin(a)*r), dep = Math.min(coreStart - 40, 25 + i*Math.max(40, coreStart/9)), cy = Math.round(1 - dep);
+      SECRETS.forEach((s, i)=>{ const a = i*Math.PI/4 + .4, r = 16 + i*6, cx = Math.round(org.x + Math.cos(a)*r), cz = Math.round(org.z + Math.sin(a)*r), dep = Math.max(8, Math.round(coreStart*(.1 + i*.1))), cy = Math.round(1 - dep);
         s.x = cx; s.y = cy; s.z = cz;
         for(let x = -2; x <= 2; x++) for(let z = -2; z <= 2; z++) for(let y = 0; y <= 3; y++){ try{ setBlock(cx + x, -(cy + y + 1), cz + z, 0); }catch(e){} }
         try{ if(G) setBlock(cx, -(cy), cz, G); }catch(e){} }); }
     function buildAreas(){ if(st.areasBuilt || !org || !coreStart) return; st.areasBuilt = 1; const G = gem();
-      AREAS.forEach((a, i)=>{ const ang = 1.1 + i*2.1, r = a[3], cx = Math.round(org.x + Math.cos(ang)*r), cz = Math.round(org.z + Math.sin(ang)*r), cy = Math.round(1 - Math.min(coreStart - 60, a[2])); a.x = cx; a.y = cy; a.z = cz;
+      AREAS.forEach((a, i)=>{ const ang = 1.1 + i*2.1, r = a[3], cx = Math.round(org.x + Math.cos(ang)*r), cz = Math.round(org.z + Math.sin(ang)*r), cy = Math.round(1 - Math.round(coreStart*[.3,.55,.8][i])); a.x = cx; a.y = cy; a.z = cz;
         for(let x = -5; x <= 5; x++) for(let z = -5; z <= 5; z++) for(let y = 0; y <= 5; y++){ try{ setBlock(cx + x, -(cy + y + 1), cz + z, 0); }catch(e){} }
         for(const [x, z] of [[-4,-4],[4,-4],[-4,4],[4,4]]) for(let y = 0; y <= 4; y++){ try{ setBlock(cx + x, -(cy + y + 1), cz + z, (y === 4 && G) ? G : 3); }catch(e){} }
         for(let k = 0; k < a[4]; k++){ try{ if(G) setBlock(cx - 1 + k, -(cy + 1), cz, G); }catch(e){} } }); }
@@ -16420,12 +16425,12 @@ window.__acid = ACID;
       line += '   AREAS ' + Object.keys(st.area).length + '/3   EGGS ' + Object.keys(st.egg).length + '/5   SECRETS ' + found + '/8' + (near < 60 && found < 8 ? ' (signal: ' + Math.round(near) + ' m)' : '');
       hud.textContent = line; hud.style.display = 'block'; hud.style.color = (heat >= 100 || air <= 0) ? '#ff9a8a' : '#ffe9b8';
     }catch(e){} }, 250);
-    window.__newCore = {st, GATES, SECRETS, spawnGuard, ending};
+    window.__newCore = {layers:()=>LAYERS.map(l=>l.name+':'+l.th), st, GATES, SECRETS, spawnGuard, ending};
   }catch(e){ console.warn('LN-newcore', e); }
 })();
 /* LN-newcore end */
 
-try{ document.body.insertAdjacentHTML("beforeend",'<div id="newtag">Deep Chaos Diggers NEW 2</div>'); }catch(e){}
+try{ document.body.insertAdjacentHTML("beforeend",'<div id="newtag">Deep Chaos Diggers NEW 3</div>'); }catch(e){}
 
 
 
