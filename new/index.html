@@ -16319,71 +16319,6 @@ window.__acid = ACID;
   if(window.__dig) window.__dig.caves = window.__caves;
 })();
 /* LN-caves end (run) */
-/* LN-cavetracker start: TEMPORARY test item (Irfan 2026-10-26: "give me a cave tracker item and later remove it"). Delete this block to remove it. */
-(function(){
-  const NAME = 'Cave Tracker';
-  if(typeof ITEM_COL === 'object') ITEM_COL[NAME] = [90,220,255];
-  if(!save.caveTrackerGiven){ save.caveTrackerGiven = 1; addItem(NAME, 1); persist(); setTimeout(()=>toast('You got a CAVE TRACKER! It shows where the nearest caves are (top left) and makes them glow through the rock.'), 2500); }
-  const box = document.createElement('div');
-  box.style.cssText = 'position:absolute;left:14px;top:216px;z-index:19;min-width:230px;padding:8px 10px;border-radius:10px;background:rgba(10,20,30,.62);color:#e8f6ff;font:12px/1.5 system-ui,sans-serif;pointer-events:none;display:none';
-  document.body.appendChild(box);
-  const C = CAVE;
-  // highlight: a glowing see-through outline (and name tag) around the nearest cave of each kind, seen through the rock
-  const HL = {}, sphG = new THREE.SphereGeometry(1, 20, 12), SHOW = 100;
-  C.T.forEach(t=>{
-    const col = new THREE.Color(t.col), g = new THREE.Group(); g.visible = false;
-    const wire = new THREE.Mesh(sphG, new THREE.MeshBasicMaterial({color:col, wireframe:true, transparent:true, opacity:.55, depthTest:false, depthWrite:false, fog:false}));
-    const fill = new THREE.Mesh(sphG, new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.14, depthTest:false, depthWrite:false, fog:false, side:THREE.DoubleSide}));
-    wire.renderOrder = fill.renderOrder = 998; g.add(fill); g.add(wire);
-    const cv = document.createElement('canvas'); cv.width = 320; cv.height = 56; const x = cv.getContext('2d');
-    x.font = 'bold 30px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 7; x.strokeStyle = 'rgba(0,0,0,.85)'; x.strokeText(t.name, 160, 28); x.fillStyle = t.col; x.fillText(t.name, 160, 28);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv), transparent:true, depthTest:false, depthWrite:false, fog:false}));
-    sp.renderOrder = 999; sp.visible = false; scene.add(g); scene.add(sp);
-    HL[t.k] = {g, wire, fill, sp, on:false};
-  });
-  function hideAll(){ for(const k in HL){ HL[k].g.visible = HL[k].sp.visible = HL[k].on = false; } }
-  (function pulse(now){
-    requestAnimationFrame(pulse);
-    const a = .5 + .5*Math.sin(now/280);
-    for(const k in HL){ const h = HL[k]; if(!h.on) continue; h.wire.material.opacity = .35 + .4*a; h.fill.material.opacity = .08 + .1*a; const w = Math.max(8, camera.position.distanceTo(h.sp.position)*.26); h.sp.scale.set(w, w*.175, 1); }
-  })(performance.now());
-  function update(){
-    const has = ((save.inv||{})[NAME] || 0) > 0;
-    if(!has || realm !== 0 || P.x >= UPPER_EDGE || startEl.style.display === 'flex' || (window.__maze && window.__maze.inMaze()) || (window.__mf && window.__mf.inBase()) || (window.__doorroom && window.__doorroom.inRoom && window.__doorroom.inRoom())){ box.style.display = 'none'; hideAll(); return; }
-    const best = {}, gx = Math.floor(P.x/C.CW), gz = Math.floor(P.z/C.CW), pd = Math.max(0, -P.y);
-    for(let i=-4;i<=4;i++) for(let j=-4;j<=4;j++) for(let b=0;b<16;b++){
-      const c = C.caveAt(gx+i, gz+j, b); if(!c) continue;
-      const dx = c.cx - P.x, dz = c.cz - P.z, dd = c.cd - pd, dist = Math.sqrt(dx*dx + dz*dz + dd*dd);
-      if(!best[c.t.k] || dist < best[c.t.k].dist) best[c.t.k] = {c, dx, dz, dd, dist};
-    }
-    if(C.bigAt){ const GX = Math.floor(P.x/C.CWM), GZ = Math.floor(P.z/C.CWM);
-      for(let i=-2;i<=2;i++) for(let j=-2;j<=2;j++) for(let b=0;b<14;b++){
-        const c = C.bigAt(GX+i, GZ+j, b); if(!c) continue;
-        const dx = c.cx - P.x, dz = c.cz - P.z, dd = c.cd - pd, dist = Math.sqrt(dx*dx + dz*dz + dd*dd);
-        if(!best[c.t.k] || dist < best[c.t.k].dist) best[c.t.k] = {c, dx, dz, dd, dist};
-      } }
-    C.T.forEach(t=>{
-      const q = best[t.k], hl = HL[t.k];
-      if(!q || q.dist > SHOW){ hl.g.visible = hl.sp.visible = hl.on = false; return; }
-      const c = q.c; hl.g.position.set(c.cx, -c.cd, c.cz); hl.g.scale.set(c.rx, c.ry, c.rz); const inside = q.dist < Math.max(c.rx, c.rz) + .5;   // standing in it: no lines across the screen
-      hl.sp.position.set(c.cx, -c.cd + c.ry + 1, c.cz); hl.g.visible = !inside; hl.sp.visible = hl.on = true;
-    });
-    let h = '<div style="font-weight:800;color:#7ad8ff;margin-bottom:2px">CAVE TRACKER</div>';
-    C.T.forEach(t=>{
-      const q = best[t.k];
-      const found = save.caves && save.caves[t.k] ? ' <span style="opacity:.6">(found)</span>' : '';
-      if(!q){ h += '<div><b style="color:'+t.col+'">'+t.name+'</b>: too far away</div>'; return; }
-      const dir = [];
-      if(Math.abs(q.dd) >= 1) dir.push((q.dd > 0 ? 'down ' : 'up ')+Math.round(Math.abs(q.dd)));
-      if(Math.abs(q.dx) >= 1) dir.push((q.dx > 0 ? 'east ' : 'west ')+Math.round(Math.abs(q.dx)));
-      if(Math.abs(q.dz) >= 1) dir.push((q.dz > 0 ? 'south ' : 'north ')+Math.round(Math.abs(q.dz)));
-      h += '<div><b style="color:'+t.col+'">'+t.name+'</b>'+(q.c.big ? ' <b style="color:#fff">(MASSIVE)</b>' : '')+': '+Math.round(q.dist)+' m'+(dir.length ? ' <span style="opacity:.75">('+dir.join(', ')+')</span>' : ' <b>YOU ARE HERE</b>')+found+'</div>';
-    });
-    box.innerHTML = h; box.style.display = 'block';
-  }
-  setInterval(update, 500);
-  window.__caveTracker = {update, HL};
-})();
 /* LN-cavetracker end */
 /* LN-newcore start (run): DEEP CHAOS DIGGERS, NEW GAME (Irfan 2026-12-05). A lean restart from the early build: a mission to dig to the Core, HEAT and THIN AIR as you go deeper, four GUARDIANS that block the way down, eight hidden SECRETS, a real ENDING, easy money nerfed and Mine Anything on a timer. */
 (function(){
@@ -16399,7 +16334,7 @@ window.__acid = ACID;
     setInterval(()=>{ try{ const t = now();
       if(mineAny){ if(!onAt) onAt = t;
         if(t < coolUntil){ toggleMineAny(); if(t - saidCool > 8000){ saidCool = t; toast('Mine Anything is recharging: ' + Math.ceil((coolUntil - t)/1000) + ' s.'); } onAt = 0; }
-        else if(t - onAt > 60000){ toggleMineAny(); coolUntil = t + 90000; onAt = 0; toast('Mine Anything ran out of power. It recharges in 90 seconds.'); } }
+        else if(t - onAt > 20000){ toggleMineAny(); coolUntil = t + 180000; onAt = 0; toast('Mine Anything ran out of power. It recharges in 3 minutes.'); } }
       else onAt = 0; }catch(e){} }, 500);
     /* ---------- the run to the core */
     const st = save.coreRun = save.coreRun || {}; st.sec = st.sec || {};
@@ -16418,6 +16353,17 @@ window.__acid = ACID;
                      ['The Sleeping Drill', 'A huge old drill sleeps here. It snores quietly.'],
                      ['The Dragon Egg', 'A warm egg. It is not yours. Put it back softly.'],
                      ['The First Pickaxe', 'The very first pickaxe, stuck in a stone. It looks happy to see you.']];
+    const AREAS = [['The Hidden Grotto', 'A glowing grotto no map shows. Soft light, still water, and nobody home.', 60, 70, 3],
+                   ['The Secret Mine Camp', 'An old miners\' camp: bunks, a lantern and a sign: GONE TO THE CORE, BACK SOON.', 200, 85, 4],
+                   ['The Buried Temple', 'A temple of stone columns buried long ago. The walls show a tiny drill. It is a sacred drill.', 340, 100, 5]];
+    st.area = st.area || {}; st.egg = st.egg || {};
+    const eggs = {konami:'Cheat code accepted. Nothing happens. Good job.', still:'You stood so still that a tree moved a little closer.', boing:'Boing boing boing. Your legs are tired.', hundred:'100 meters! A tiny crowd cheers underground.', apple:'An apple falls on your head. Isaac Newton nods happily.'};
+    const egg = k=>{ if(st.egg[k]) return; st.egg[k] = 1; try{ save.coins += 150; persist(); toast('EASTER EGG: ' + eggs[k]); burst(P.x, P.y + 1, P.z, 9, 24); }catch(e){} };
+    { const KON = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a']; let ki = 0, jumps = 0, typed = '';
+      addEventListener('keydown', ev=>{ try{ const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key; ki = (k === KON[ki]) ? ki + 1 : (k === KON[0] ? 1 : 0); if(ki === KON.length){ ki = 0; egg('konami'); }
+        if(ev.code === 'Space'){ if(++jumps >= 60) egg('boing'); }
+        if(ev.key.length === 1){ typed = (typed + k).slice(-6); if(typed === 'newton') egg('apple'); } }catch(e){} }); }
+    let lastMove = now(), lx = 0, lz = 0;
     let coreStart = 0, lastLen = -1, org = null, secT = 0;
     const calcCore = ()=>{ try{ if(typeof LAYERS === 'undefined' || !LAYERS.length) return; if(LAYERS.length === lastLen && coreStart) return; lastLen = LAYERS.length; let c = 0; for(const L of LAYERS){ if((L.name || '') === 'Core') break; c += (L.h || 0); } coreStart = c; }catch(e){} };
     const depthM = ()=>{ const t = (document.getElementById('depth') || {}).textContent || '0'; return parseFloat(String(t).replace(/[^0-9.]/g, '')) || 0; };
@@ -16435,6 +16381,11 @@ window.__acid = ACID;
         s.x = cx; s.y = cy; s.z = cz;
         for(let x = -2; x <= 2; x++) for(let z = -2; z <= 2; z++) for(let y = 0; y <= 3; y++){ try{ setBlock(cx + x, -(cy + y + 1), cz + z, 0); }catch(e){} }
         try{ if(G) setBlock(cx, -(cy), cz, G); }catch(e){} }); }
+    function buildAreas(){ if(st.areasBuilt || !org || !coreStart) return; st.areasBuilt = 1; const G = gem();
+      AREAS.forEach((a, i)=>{ const ang = 1.1 + i*2.1, r = a[3], cx = Math.round(org.x + Math.cos(ang)*r), cz = Math.round(org.z + Math.sin(ang)*r), cy = Math.round(1 - Math.min(coreStart - 60, a[2])); a.x = cx; a.y = cy; a.z = cz;
+        for(let x = -5; x <= 5; x++) for(let z = -5; z <= 5; z++) for(let y = 0; y <= 5; y++){ try{ setBlock(cx + x, -(cy + y + 1), cz + z, 0); }catch(e){} }
+        for(const [x, z] of [[-4,-4],[4,-4],[-4,4],[4,4]]) for(let y = 0; y <= 4; y++){ try{ setBlock(cx + x, -(cy + y + 1), cz + z, (y === 4 && G) ? G : 3); }catch(e){} }
+        for(let k = 0; k < a[4]; k++){ try{ if(G) setBlock(cx - 1 + k, -(cy + 1), cz, G); }catch(e){} } }); }
     function carve(){ const px = Math.floor(P.x), py = Math.floor(P.y), pz = Math.floor(P.z); for(let x = px - 5; x <= px + 5; x++) for(let z = pz - 5; z <= pz + 5; z++) for(let y = py; y <= py + 6; y++){ try{ setBlock(x, -(y + 1), z, 0); }catch(e){} } }
     function spawnGuard(i){ try{ const g = GATES[i]; carve(); const e = spawnEnemy(g.type, P.x + 3.5, Math.floor(P.y) + .2, P.z + 3.5); if(e){ e.hp = e.max = Math.round(e.max*g.mul); e.guardName = g.name; guard = e; guardGate = i; toast(g.name.toUpperCase() + ' blocks the way down! Beat it to go deeper.'); } }catch(e){ console.warn('LN-newcore guard', e); } }
     function ending(){ if(st.ended) return; st.ended = 1; try{ persist(); }catch(e){}
@@ -16445,7 +16396,9 @@ window.__acid = ACID;
       const t = now(), dt = Math.min(.5, (t - tickT)/1000); tickT = t;
       if(!locked || !onEarth()){ hud.style.display = 'none'; return; }
       if(!org){ org = {x:P.x, z:P.z}; if(st.org) org = st.org; else st.org = org; }
-      calcCore(); if(!coreStart) return; const d = depthM(); buildSecrets();
+      calcCore(); if(!coreStart) return; const d = depthM(); buildSecrets(); buildAreas();
+      if(Math.hypot(P.x - lx, P.z - lz) > .3){ lx = P.x; lz = P.z; lastMove = t; } else if(t - lastMove > 60000) egg('still'); if(d >= 100) egg('hundred');
+      AREAS.forEach((a, i)=>{ if(a.x === undefined || st.area[i]) return; if(Math.hypot(P.x - (a.x + .5), P.y - a.y, P.z - (a.z + .5)) < 6){ st.area[i] = 1; try{ save.coins += 600*(i + 1); persist(); toast('HIDDEN AREA FOUND: ' + a[0] + '. ' + a[1]); }catch(e){} } });
       if(t - scanT > 500){ scanT = t; scan(); }
       const zoneHeat = d > coreStart*.45, zoneAir = d > coreStart*.65;
       heat = zoneHeat ? (cool ? Math.max(0, heat - 14*dt) : Math.min(100, heat + dt*(1.2 + 3.5*(d/coreStart - .45)*2))) : Math.max(0, heat - 8*dt);
@@ -16464,7 +16417,7 @@ window.__acid = ACID;
       const found = Object.keys(st.sec).length;
       let line; if(guard && !guard.dead) line = 'GUARDIAN: ' + GATES[guardGate].name + ' blocks the way. Defeat it!'; else if(gi >= GATES.length) line = 'You reached the Core. Dig anywhere you like!'; else line = 'MISSION: dig to the Core. Next guardian: ' + GATES[gi].name + ' at ' + Math.round(coreStart*GATES[gi].f) + ' m (you: ' + Math.round(d) + ' m)';
       if(zoneHeat) line += '   HEAT ' + Math.round(heat) + '%'; if(zoneAir) line += '   AIR ' + Math.round(air) + '%';
-      line += '   SECRETS ' + found + '/8' + (near < 60 && found < 8 ? ' (signal: ' + Math.round(near) + ' m)' : '');
+      line += '   AREAS ' + Object.keys(st.area).length + '/3   EGGS ' + Object.keys(st.egg).length + '/5   SECRETS ' + found + '/8' + (near < 60 && found < 8 ? ' (signal: ' + Math.round(near) + ' m)' : '');
       hud.textContent = line; hud.style.display = 'block'; hud.style.color = (heat >= 100 || air <= 0) ? '#ff9a8a' : '#ffe9b8';
     }catch(e){} }, 250);
     window.__newCore = {st, GATES, SECRETS, spawnGuard, ending};
@@ -16472,7 +16425,7 @@ window.__acid = ACID;
 })();
 /* LN-newcore end */
 
-try{ document.body.insertAdjacentHTML("beforeend",'<div id="newtag">Deep Chaos Diggers NEW 1</div>'); }catch(e){}
+try{ document.body.insertAdjacentHTML("beforeend",'<div id="newtag">Deep Chaos Diggers NEW 2</div>'); }catch(e){}
 
 
 
