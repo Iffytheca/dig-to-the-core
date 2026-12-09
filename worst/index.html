@@ -16,12 +16,12 @@ canvas{background:#6fbf5a;image-rendering:pixelated;max-width:100vw;max-height:1
 .ov button{margin-top:14px;padding:10px 22px;font:800 16px sans-serif;border:0;border-radius:8px;cursor:pointer}
 </style></head><body>
 <div id="wrap"><canvas id="c" width="800" height="450"></canvas></div>
-<div id="ver" style="position:fixed;left:8px;bottom:6px;font:700 11px monospace;color:#fff;opacity:.7;z-index:5;pointer-events:none">WORST GAME EVER v5 (one object or many)</div><div id="hud">ENDINGS 0/100</div><div id="title">WORST GAME EVER</div><div id="ping">PING 24 ms</div><button id="buy">BUY STUFF</button>
+<div id="ver" style="position:fixed;left:8px;bottom:6px;font:700 11px monospace;color:#fff;opacity:.7;z-index:5;pointer-events:none">WORST GAME EVER v7 (200 endings, 100 to finish)</div><div id="hud">ENDINGS 0/100</div><div id="title">WORST GAME EVER</div><div id="ping">PING 24 ms</div><button id="buy">BUY STUFF</button>
 <div id="pad"><div><button data-k="ArrowLeft">&lt;</button><button data-k="ArrowUp">^</button><button data-k="ArrowDown">v</button><button data-k="ArrowRight">&gt;</button></div><div><button data-k="act" style="width:90px">ACT</button></div></div>
 <div class="ov" id="endOv" style="background:rgba(20,10,40,.95)"></div>
 <div class="ov" id="shopOv" style="background:rgba(30,10,50,.95)"></div>
 <div class="ov" id="crashOv" style="background:#0a3a9a"></div>
-<div class="ov" id="startOv" style="background:#102a10;z-index:30;display:flex"><div style="font:900 38px sans-serif;color:#ffd84a">WORST GAME EVER</div><div style="max-width:560px;margin-top:10px;color:#cfe">The worst game ever made, on purpose. Walk around, poke things, and find all 100 endings. There are secrets. There is fake lag, a fake crash and a fake shop: it is all a joke, no real money is ever used.</div><div style="color:#9c9;font-size:13px;margin-top:8px">Move: arrows or WASD. Act: Space or E. Jump: J. Dance: Z. Endings are collected at the Ending Machine, and it makes new endings forever.</div><button id="go" style="background:#ffd84a;color:#2a1a00">START (it gets worse)</button><button id="reset" style="background:#333;color:#aaa;font-size:11px;padding:4px 10px">erase my progress</button></div>
+<div class="ov" id="startOv" style="background:#102a10;z-index:30;display:flex"><div style="font:900 38px sans-serif;color:#ffd84a">WORST GAME EVER</div><div style="max-width:560px;margin-top:10px;color:#cfe">The worst game ever made, on purpose. Walk around, poke things, and find 200 endings (collect 100 for the real one). There are secrets. There is fake lag, a fake crash and a fake shop: it is all a joke, no real money is ever used.</div><div style="color:#9c9;font-size:13px;margin-top:8px">Move: arrows or WASD. Act: Space or E. Jump: J. Dance: Z. Endings are collected at the Ending Machine, and it makes new endings forever.</div><button id="go" style="background:#ffd84a;color:#2a1a00">START (it gets worse)</button><button id="reset" style="background:#333;color:#aaa;font-size:11px;padding:4px 10px">erase my progress</button></div>
 <script>
 (function(){
 'use strict';
@@ -151,8 +151,13 @@ const SPECIAL = {
  dance10:['Dancing Fool','You danced. The mirror feels left out.']
 };
 const FINAL = ['The Real Ending','You found all the other 99 endings. This is the real one: the game was never the worst. You were the best. Thank you for playing.'];
+const TH2 = [40, 60, 90, 130, 180, 250];
+const RK = [['Apprentice','You used the {n} {c} times. It now knows your name and is not worried.'],['Veteran','{c} uses of the {n}. You have a tiny badge. It is made of nothing.'],['Master','The {n} bows to you after {c} uses. You are not sure why.'],['Grandmaster','{c} uses. A choir sings about the {n}. They are off-key on purpose.'],['Legend','Songs are written about you and the {n}. {c} uses. All songs are one note.'],['Mythic','{c} uses of the {n}. Scientists give up. The {n} gives you a nod.']];
+const TOUCH = [[250,'Busy Bee','You touched things 250 times. The objects need a break.'],[500,'Touch Fiend','500 touches. The game files a polite complaint.'],[1000,'Thousand Pokes','1000 touches. You are now officially a poker.'],[2500,'Poke Emperor','2500 touches. The objects have formed a union.']];
 const ENDINGS = {}; let total = 0;
 KEYS.forEach(k=>OBJ[k].e.forEach((e,i)=>{ ENDINGS[k + i] = {t:e[0], x:e[1]}; total++; }));
+KEYS.forEach(k=>TH2.forEach((c,i)=>{ ENDINGS[k + 'x' + i] = {t:OBJ[k].n + ' ' + RK[i][0], x:RK[i][1].split('{n}').join(OBJ[k].n).split('{c}').join(c)}; total++; }));
+TOUCH.forEach((t,i)=>{ ENDINGS['touch' + i] = {t:t[1], x:t[2]}; total++; });
 Object.keys(SPECIAL).forEach(k=>{ ENDINGS[k] = {t:SPECIAL[k][0], x:SPECIAL[k][1]}; total++; });
 ENDINGS.final = {t:FINAL[0], x:FINAL[1]}; total++;
 /* ------------ state */
@@ -177,13 +182,15 @@ function genInfinite(n){ let h = (n*2654435761 + 12345) >>> 0; const r = m=>{ h 
   return {t:'The ' + a + ' ' + b + ' Ending No. ' + n, x:'You ' + v + ' a ' + a2.toLowerCase() + ' ' + b2.toLowerCase() + '. ' + IE[r(IE.length)]}; }
 function claim(){ if(paused) return; if(S.q.length){ const id = S.q.shift(); S.found[id] = 1; save(); hud(); const e = ENDINGS[id]; showOv('ENDING ' + nFound() + ' / ' + total, e.t, e.x); }
   else { if(S.pend) S.pend--; S.inf++; save(); hud(); const e = genInfinite(S.inf); showOv('INFINITE ENDING #' + S.inf, e.t, e.x); } }
-function checkFinal(){ if(!S.found.final && S.q.indexOf('final') < 0 && Object.keys(S.found).filter(k=>k !== 'final').length >= total - 1) endingShow('final'); }
+function checkFinal(){ if(!S.found.final && S.q.indexOf('final') < 0 && Object.keys(S.found).filter(k=>k !== 'final').length >= 99) endingShow('final'); }
 let notice = '', noticeT = 0; const O_HINT = 'Something is brewing... try a DIFFERENT object too.';
 /* ------------ interaction */
 function interact(key){ if(key === 'machine'){ claim(); return; } const o = OBJ[key]; S.cnt[key] = (S.cnt[key] || 0) + 1; hist.push(key); hist = hist.slice(-3);
   say = o.n + ': ' + o.say[Math.floor(Math.random()*o.say.length)]; sayT = 2.2; save();
   if(key === 'shop'){ shop(); }
   const idx = TH.indexOf(S.cnt[key]); if(idx >= 0){ endingShow(key + idx); }
+  const i2 = TH2.indexOf(S.cnt[key]); if(i2 >= 0) endingShow(key + 'x' + i2);
+  S.touch = (S.touch||0) + 1; TOUCH.forEach((t,i)=>{ if(S.touch >= t[0]) endingShow('touch' + i); });
   if(hist.length >= 2 && hist[hist.length-2] !== key){ const pk = [hist[hist.length-2], key].sort().join('+'); S.pairs = S.pairs || {}; if(!S.pairs[pk]){ S.pairs[pk] = 1; S.pend = (S.pend||0) + 1; save(); hud(); notice = 'New object combo! A bonus ending is ready.'; noticeT = 3; } }
   if(hist.join() === 'button,door,pit') endingShow('combo');
   if(KEYS.every(k=>S.cnt[k] > 0)) endingShow('all16'); }
