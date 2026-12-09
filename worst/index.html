@@ -16,7 +16,7 @@ canvas{background:#6fbf5a;image-rendering:pixelated;max-width:100vw;max-height:1
 .ov button{margin-top:14px;padding:10px 22px;font:800 16px sans-serif;border:0;border-radius:8px;cursor:pointer}
 </style></head><body>
 <div id="wrap"><canvas id="c" width="800" height="450"></canvas></div>
-<div id="ver" style="position:fixed;left:8px;bottom:6px;font:700 11px monospace;color:#fff;opacity:.7;z-index:5;pointer-events:none">WORST GAME EVER v4 (two objects needed)</div><div id="hud">ENDINGS 0/100</div><div id="title">WORST GAME EVER</div><div id="ping">PING 24 ms</div><button id="buy">BUY STUFF</button>
+<div id="ver" style="position:fixed;left:8px;bottom:6px;font:700 11px monospace;color:#fff;opacity:.7;z-index:5;pointer-events:none">WORST GAME EVER v5 (one object or many)</div><div id="hud">ENDINGS 0/100</div><div id="title">WORST GAME EVER</div><div id="ping">PING 24 ms</div><button id="buy">BUY STUFF</button>
 <div id="pad"><div><button data-k="ArrowLeft">&lt;</button><button data-k="ArrowUp">^</button><button data-k="ArrowDown">v</button><button data-k="ArrowRight">&gt;</button></div><div><button data-k="act" style="width:90px">ACT</button></div></div>
 <div class="ov" id="endOv" style="background:rgba(20,10,40,.95)"></div>
 <div class="ov" id="shopOv" style="background:rgba(30,10,50,.95)"></div>
@@ -161,7 +161,7 @@ try{ const o = JSON.parse(localStorage.getItem('worstgame') || 'null'); if(o) S 
 const save = ()=>{ try{ localStorage.setItem('worstgame', JSON.stringify(S)); }catch(e){} };
 const nFound = ()=>Object.keys(S.found).length;
 const P = {x:400, y:300, vx:0, vy:0, hop:0, dance:0}; let say = '', sayT = 0, hist = [], idle = 0, paused = true, ending = false;
-function hud(){ $('hud').textContent = 'ENDINGS ' + nFound() + '/' + total + (S.inf ? '  +' + S.inf + ' INFINITE' : '') + (S.q.length ? '  |  READY: ' + S.q.length : ''); }
+function hud(){ $('hud').textContent = 'ENDINGS ' + nFound() + '/' + total + (S.inf ? '  +' + S.inf + ' INFINITE' : '') + ((S.q.length + (S.pend||0)) ? '  |  READY: ' + (S.q.length + (S.pend||0)) : ''); }
 /* endings never pop up while you play: they are earned, then collected at the Ending Machine */
 function endingShow(id){ if(S.found[id] || S.q.indexOf(id) >= 0) return false; S.q.push(id); save(); hud(); notice = 'An ending is ready! Visit the Ending Machine.'; noticeT = 3.5; return true; }
 function showOv(label, title, text){ paused = true; ending = true; if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){}
@@ -176,15 +176,15 @@ function genInfinite(n){ let h = (n*2654435761 + 12345) >>> 0; const r = m=>{ h 
   const a = IA[r(IA.length)], b = IN[r(IN.length)], v = IV[r(IV.length)], a2 = IA[r(IA.length)], b2 = IN[r(IN.length)];
   return {t:'The ' + a + ' ' + b + ' Ending No. ' + n, x:'You ' + v + ' a ' + a2.toLowerCase() + ' ' + b2.toLowerCase() + '. ' + IE[r(IE.length)]}; }
 function claim(){ if(paused) return; if(S.q.length){ const id = S.q.shift(); S.found[id] = 1; save(); hud(); const e = ENDINGS[id]; showOv('ENDING ' + nFound() + ' / ' + total, e.t, e.x); }
-  else { S.inf++; save(); hud(); const e = genInfinite(S.inf); showOv('INFINITE ENDING #' + S.inf, e.t, e.x); } }
+  else { if(S.pend) S.pend--; S.inf++; save(); hud(); const e = genInfinite(S.inf); showOv('INFINITE ENDING #' + S.inf, e.t, e.x); } }
 function checkFinal(){ if(!S.found.final && S.q.indexOf('final') < 0 && Object.keys(S.found).filter(k=>k !== 'final').length >= total - 1) endingShow('final'); }
 let notice = '', noticeT = 0; const O_HINT = 'Something is brewing... try a DIFFERENT object too.';
 /* ------------ interaction */
 function interact(key){ if(key === 'machine'){ claim(); return; } const o = OBJ[key]; S.cnt[key] = (S.cnt[key] || 0) + 1; hist.push(key); hist = hist.slice(-3);
   say = o.n + ': ' + o.say[Math.floor(Math.random()*o.say.length)]; sayT = 2.2; save();
   if(key === 'shop'){ shop(); }
-  if(new Set(hist).size >= 2){ KEYS.forEach(k=>TH.forEach((t,i)=>{ if((S.cnt[k]||0) >= t) endingShow(k + i); })); }
-  else if(TH.indexOf(S.cnt[key]) >= 0){ say = O_HINT; sayT = 2.5; }
+  const idx = TH.indexOf(S.cnt[key]); if(idx >= 0){ endingShow(key + idx); }
+  if(hist.length >= 2 && hist[hist.length-2] !== key){ const pk = [hist[hist.length-2], key].sort().join('+'); S.pairs = S.pairs || {}; if(!S.pairs[pk]){ S.pairs[pk] = 1; S.pend = (S.pend||0) + 1; save(); hud(); notice = 'New object combo! A bonus ending is ready.'; noticeT = 3; } }
   if(hist.join() === 'button,door,pit') endingShow('combo');
   if(KEYS.every(k=>S.cnt[k] > 0)) endingShow('all16'); }
 function nearest(){ let b = null, bd = 56; KEYS.concat(['machine']).forEach(k=>{ const o = OBJ[k], d = Math.hypot(o.x - P.x, o.y - P.y); if(d < bd){ bd = d; b = k; } }); return b; }
