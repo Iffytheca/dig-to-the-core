@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Worst Game Ever</title>
+<style>
+html,body{margin:0;height:100%;background:#1b1b1b;color:#fff;font-family:sans-serif;overflow:hidden;touch-action:none}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+canvas{background:#6fbf5a;image-rendering:pixelated;max-width:100vw;max-height:100vh;aspect-ratio:16/9;width:min(100vw,177.7vh);border:3px solid #000;box-sizing:border-box}
+#hud{position:fixed;left:8px;top:8px;font:700 13px monospace;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px;z-index:5}
+#title{position:fixed;left:50%;top:6px;transform:translateX(-50%);font:900 20px sans-serif;background:rgba(0,0,0,.6);padding:2px 14px;border-radius:8px;z-index:5;cursor:pointer;user-select:none}
+#ping{position:fixed;right:8px;top:8px;font:700 12px monospace;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px;z-index:5;cursor:pointer}
+#buy{position:fixed;right:8px;top:36px;z-index:5;background:#e0b100;color:#2a1a00;padding:6px 10px;font:800 12px sans-serif;border:2px solid #fff;border-radius:8px;cursor:pointer}
+#pad{position:fixed;left:0;right:0;bottom:6px;display:none;justify-content:space-between;padding:0 10px;z-index:5}
+#pad button{width:54px;height:54px;font:900 20px sans-serif;border-radius:12px;border:2px solid #fff;background:rgba(0,0,0,.55);color:#fff}
+.ov{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;font:600 17px/1.5 sans-serif}
+.ov button{margin-top:14px;padding:10px 22px;font:800 16px sans-serif;border:0;border-radius:8px;cursor:pointer}
+</style></head><body>
+<div id="wrap"><canvas id="c" width="800" height="450"></canvas></div>
+<div id="hud">ENDINGS 0/100</div><div id="title">WORST GAME EVER</div><div id="ping">PING 24 ms</div><button id="buy">BUY STUFF</button>
+<div id="pad"><div><button data-k="ArrowLeft">&lt;</button><button data-k="ArrowUp">^</button><button data-k="ArrowDown">v</button><button data-k="ArrowRight">&gt;</button></div><div><button data-k="act" style="width:90px">ACT</button></div></div>
+<div class="ov" id="endOv" style="background:rgba(20,10,40,.95)"></div>
+<div class="ov" id="shopOv" style="background:rgba(30,10,50,.95)"></div>
+<div class="ov" id="crashOv" style="background:#0a3a9a"></div>
+<div class="ov" id="startOv" style="background:#102a10;z-index:30;display:flex"><div style="font:900 38px sans-serif;color:#ffd84a">WORST GAME EVER</div><div style="max-width:560px;margin-top:10px;color:#cfe">The worst game ever made, on purpose. Walk around, poke things, and find all 100 endings. There are secrets. There is fake lag, a fake crash and a fake shop: it is all a joke, no real money is ever used.</div><div style="color:#9c9;font-size:13px;margin-top:8px">Move: arrows or WASD. Act: Space or E. Jump: J. Dance: Z.</div><button id="go" style="background:#ffd84a;color:#2a1a00">START (it gets worse)</button><button id="reset" style="background:#333;color:#aaa;font-size:11px;padding:4px 10px">erase my progress</button></div>
+<script>
+(function(){
+'use strict';
+const cv = document.getElementById('c'), g = cv.getContext('2d'), W = 800, H = 450;
+const $ = id=>document.getElementById(id);
+/* ------------ the 100 endings: 16 objects x 5, 19 secrets, 1 real ending */
+const TH = [1, 3, 7, 15, 30];
+const OBJ = {
+ button:{n:'Red Button', x:100, y:90, c:'#d33', say:['Click.','Nothing happened.','Click click.'], e:[
+  ['Nothing Happened','You pressed the red button. Nothing happened. That is the ending.'],
+  ['Button Fatigue','Your finger is tired. The button is not.'],
+  ['The Button Presses Back','The button pressed YOU. You feel strangely pressed.'],
+  ['Employee of the Month','The button gives you a tiny trophy. It is made of regret.'],
+  ['You Broke It','The button falls off. Underneath is another button. It says: DO NOT.']]},
+ door:{n:'Blue Door', x:260, y:60, c:'#36c', say:['Creak.','It is a door.','Another room. Same room.'], e:[
+  ['It Is Just a Door','You open the door. Behind it is another room, also this room.'],
+  ['Knock Knock','Who is there? Nobody. The door is lonely.'],
+  ['Door to Nowhere','You walk through. You walk out. You wonder what changed.'],
+  ['Door Collector','You now own 15 doors. None of them lead home.'],
+  ['The Door Wins','The door opens you instead. Somehow this is fine.']]},
+ duck:{n:'Rubber Duck', x:420, y:80, c:'#fd3', say:['Quack.','Quack quack.','The duck judges you.'], e:[
+  ['Quack','The duck says quack. That is all it knows.'],
+  ['Duck Debugging','You explain your problems to the duck. The duck is unmoved.'],
+  ['Duck Army','Seven ducks appear in formation. They want snacks.'],
+  ['Duck Overlord','You are in charge of the ducks. They do not listen.'],
+  ['Ultimate Quack','The duck quacks so loud the game says sorry and leaves.']]},
+ pit:{n:'Deep Hole', x:580, y:70, c:'#222', say:['Whoops.','You fall. You climb out.','It is still a hole.'], e:[
+  ['You Fell','You fell in the hole. It was a hole. Whoops.'],
+  ['Frequent Faller','You keep falling in. The hole is flattered.'],
+  ['Hole Expert','You are now a certified hole professional.'],
+  ['Found the Bottom','The bottom is a smaller hole.'],
+  ['Hole in One','You dig so deep you come out the top. Geography is wrong.']]},
+ shop:{n:'Shady Shop', x:710, y:110, c:'#a5a', say:['Limited time offer!','Buy! Buy! Buy!','Everything is 99 percent off.'], e:[
+  ['Window Shopper','The shopkeeper smiles. You were looking at nothing.'],
+  ['Too Many Offers','Everything is limited time. The time is also fake.'],
+  ['Loyal Customer','You get a free card. It is a drawing of a card.'],
+  ['Shop Owner','The shopkeeper retires and you take over. Business is bad.'],
+  ['Refund Rejected','You ask for a refund of your time. Denied.']]},
+ mirror:{n:'Mirror', x:90, y:230, c:'#9cf', say:['You look like a square.','Hello, you.','Rude.'], e:[
+  ['Who Is That','You see yourself. You look like a square. Rude.'],
+  ['Staring Contest','You blink first. The mirror wins.'],
+  ['Mirror Mirror','The mirror says you are the worst. You agree.'],
+  ['Other You','The other you waves and walks off to do better things.'],
+  ['Broken Mirror','Seven years of mild bad luck. Mostly stubbed toes.']]},
+ cake:{n:'Cake', x:240, y:210, c:'#f9b', say:['Yum.','Just a small slice.','The cake is real.'], e:[
+  ['The Cake Is Real','It is not a lie. It is only a lie sometimes.'],
+  ['Just a Slice','You took three slices. They were small, you say.'],
+  ['Cake Hole','You are full. The cake is not. The cake is never full.'],
+  ['Birthday Surprise','It is nobody\'s birthday. Everyone cheers anyway.'],
+  ['Cake Boss','You are a cake now. Please do not eat yourself.']]},
+ sign:{n:'Wise Sign', x:400, y:230, c:'#a73', say:['The sign says SIGN.','Very helpful.','The sign is proud.'], e:[
+  ['Read the Sign','The sign says: SIGN. Very helpful.'],
+  ['Sign Language','You wave at the sign. It waves back. Sort of.'],
+  ['Fine Print','The small print says you read the small print.'],
+  ['Sign Collector','You steal the sign. A new sign says: PLEASE RETURN SIGN.'],
+  ['Sign of the Times','The sign says: GO OUTSIDE. You decide to do it later.']]},
+ rock:{n:'Rock', x:560, y:220, c:'#888', say:['It is a rock.','The rock stays calm.','Solid.'], e:[
+  ['Rock','It is a rock. It will outlive you. Do not take it personally.'],
+  ['Pet Rock','You pet the rock. It stays calm. A great pet.'],
+  ['Rock Star','The rock starts a band. It plays one note: rock.'],
+  ['Rock Bottom','You hit rock bottom. It is surprisingly comfy.'],
+  ['Rock Solid','You and the rock become best friends. It is one-sided.']]},
+ pond:{n:'Pond', x:700, y:240, c:'#39d', say:['Splash.','Wet.','A fish looks at you.'], e:[
+  ['Splash','You touched the water. It was wet. Science!'],
+  ['Skipping Stones','You skip stones. They skip you right back.'],
+  ['Fish Friend','A fish tells you a secret. The fish is lying.'],
+  ['Pond Life','You move into the pond. The neighbors are quiet fish.'],
+  ['The Great Flood','You made it rain too much. The game is now soggy.']]},
+ pc:{n:'Old Computer', x:100, y:370, c:'#bbb', say:['Loading...','Please wait.','Error: success.'], e:[
+  ['Turn It Off and On','You did. It did not help. It never does.'],
+  ['Loading...','It says loading. It has said that since 1998.'],
+  ['Blue Screen','The computer is blue. It is feeling blue.'],
+  ['Update Required','99 updates. Each one removes a feature.'],
+  ['Hacker Mode','You type fast. Nothing happens. You are a hacker now.']]},
+ chest:{n:'Treasure Chest', x:250, y:380, c:'#c82', say:['Empty.','A note: nope.','Hmm, buttons.'], e:[
+  ['Empty Chest','You open it. Inside is a note. It says: nope.'],
+  ['Mimic','The chest bites you gently. It is a very polite mimic.'],
+  ['Treasure Hunter','You find 7 coins. Wait, they are buttons.'],
+  ['Rich in Spirit','You are rich in feelings. Your wallet is not.'],
+  ['The Chest Is You','Plot twist: you were the treasure all along. Sort of.']]},
+ ghost:{n:'Shy Ghost', x:410, y:370, c:'#eef', say:['Boo. (quietly)','The ghost blushes.','Whoooo?'], e:[
+  ['Boo','The ghost says boo, but quietly. It is shy.'],
+  ['Spooky Chat','You and the ghost talk about the weather. The weather is dead.'],
+  ['Ghost Friend','The ghost gives you a bedsheet. It is the same bedsheet as always.'],
+  ['Haunted Game','The ghost haunts the game. Nothing changes. Perfect.'],
+  ['Ghost Takeover','The ghost is now the player. You are the ghost. We are both confused.']]},
+ lever:{n:'Mystery Lever', x:570, y:380, c:'#c60', say:['Clunk.','Somewhere a toaster turns on.','Wrong lever.'], e:[
+  ['Pull It','You pull the lever. Somewhere a toaster turns on.'],
+  ['Lever Rain','It rains pebbles. Just three. Very fair.'],
+  ['Wrong Lever','That was the wrong lever. There is only one lever.'],
+  ['Lever Legend','Your arm is now a lever. It is the same size.'],
+  ['Mega Lever','The lever pulls you into a cutscene. The cutscene is a loading bar.']]},
+ tree:{n:'Tree', x:710, y:370, c:'#274', say:['Rustle.','The tree does not know you.','Leaf.'], e:[
+  ['Tree','You hug a tree. It does not know you. Awkward.'],
+  ['Squirrel Chat','A squirrel asks for directions. You do not know. Neither does it.'],
+  ['Apple Fall','An apple falls on your head. You get an idea. The idea is bad.'],
+  ['Treehouse','You build a tiny treehouse. It is one nail. It is enough.'],
+  ['Forest Mode','You turn into a forest. Everyone claps politely.']]},
+ moon:{n:'Moon Switch', x:330, y:130, c:'#335', say:['Click. Dark.','Click. Light.','The moon yawns.'], e:[
+  ['Lights Out','You flip the moon switch. It gets dark. Then not.'],
+  ['Moon Walk','You do a tiny moonwalk. The moon is not impressed.'],
+  ['Lunar Lag','The moon takes 7 seconds to respond. Everything is slow here.'],
+  ['Full Moon','A wolf howls once. It was just a dog having fun.'],
+  ['The Moon Moves','The moon winks and moves a few pixels left. You feel important.']]}
+};
+const KEYS = Object.keys(OBJ);
+const SPECIAL = {
+ marathon:['Marathon Man','You walked 1000 steps in a game with one room. Impressive and sad.'],
+ idle30:['Do Nothing','You did nothing for 30 seconds. Skill unlocked: nothing.'],
+ konami:['Old School','Up up down down left right left right B A. The game nods respectfully.'],
+ worst:['Self Aware','You typed the word worst. The game agrees.'],
+ title10:['Click the Title','You clicked the title 10 times. It is ticklish.'],
+ edgeL:['Left Is Over','You walked off the left edge. The game is a little wider than you thought.'],
+ edgeR:['Right Is Wrong','You walked off the right edge. There is only more green.'],
+ edgeT:['The Sky Is Closed','You bonked the top of the world. It is made of nothing.'],
+ edgeB:['The Basement Is Sealed','You bonked the bottom of the world. It is a floor.'],
+ allshop:['Big Spender','You bought every fake item. You spent 0 dollars. A record for being silly.'],
+ crash:['Crash Survivor','You survived the fake crash. The crash was not even hurt.'],
+ all16:['Touched Everything','You touched every object. The cleaning crew is mad.'],
+ jump20:['Bunny Hop','You jumped 20 times. The ground is tired.'],
+ xyzzy:['Nothing Happens','A hollow voice says: plugh. Nothing happens.'],
+ combo:['The Secret Order','Button, then door, then hole. A cutscene plays. Nobody sees it.'],
+ ping5:['Ping Pong','You clicked the ping badge. Ping. Pong. Table tennis is not included.'],
+ wait5:['Patient Player','You waited 5 minutes. The game thanks you for patience it does not deserve.'],
+ esc3:['Quitter','You pressed Escape 3 times. There is no escape. Only more game.'],
+ dance10:['Dancing Fool','You danced. The mirror feels left out.']
+};
+const FINAL = ['The Real Ending','You found all the other 99 endings. This is the real one: the game was never the worst. You were the best. Thank you for playing.'];
+const ENDINGS = {}; let total = 0;
+KEYS.forEach(k=>OBJ[k].e.forEach((e,i)=>{ ENDINGS[k + i] = {t:e[0], x:e[1]}; total++; }));
+Object.keys(SPECIAL).forEach(k=>{ ENDINGS[k] = {t:SPECIAL[k][0], x:SPECIAL[k][1]}; total++; });
+ENDINGS.final = {t:FINAL[0], x:FINAL[1]}; total++;
+/* ------------ state */
+let S = {found:{}, cnt:{}, steps:0, jumps:0, dances:0, esc:0, ping:0, title:0, bought:{}, time:0};
+try{ const o = JSON.parse(localStorage.getItem('worstgame') || 'null'); if(o) S = Object.assign(S, o); }catch(e){}
+const save = ()=>{ try{ localStorage.setItem('worstgame', JSON.stringify(S)); }catch(e){} };
+const nFound = ()=>Object.keys(S.found).length;
+const P = {x:400, y:300, vx:0, vy:0, hop:0, dance:0}; let say = '', sayT = 0, hist = [], idle = 0, paused = true, ending = false;
+function hud(){ $('hud').textContent = 'ENDINGS ' + nFound() + '/' + total; }
+function endingShow(id){ if(S.found[id]) return false; S.found[id] = 1; save(); hud(); ending = true; paused = true; if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){}
+  const e = ENDINGS[id], o = $('endOv'); o.innerHTML = '<div style="color:#ffd84a;font:800 14px sans-serif">NEW ENDING ' + nFound() + ' / ' + total + '</div><div style="font:900 30px sans-serif;margin:8px 0">' + e.t + '</div><div style="max-width:560px;color:#dde">' + e.x + '</div><button id="again" style="background:#ffd84a;color:#2a1a00">KEEP PLAYING</button>';
+  o.style.display = 'flex'; $('again').onclick = ()=>{ o.style.display = 'none'; ending = false; paused = false; checkFinal(); }; return true; }
+function checkFinal(){ if(!S.found.final && Object.keys(S.found).filter(k=>k !== 'final').length >= total - 1) setTimeout(()=>endingShow('final'), 400); }
+/* ------------ interaction */
+function interact(key){ const o = OBJ[key]; S.cnt[key] = (S.cnt[key] || 0) + 1; hist.push(key); hist = hist.slice(-3);
+  say = o.n + ': ' + o.say[Math.floor(Math.random()*o.say.length)]; sayT = 2.2; save();
+  if(key === 'shop'){ shop(); }
+  const idx = TH.indexOf(S.cnt[key]); if(idx >= 0){ if(endingShow(key + idx)) return; }
+  if(hist.join() === 'button,door,pit') endingShow('combo');
+  if(KEYS.every(k=>S.cnt[k] > 0)) endingShow('all16'); }
+function nearest(){ let b = null, bd = 56; KEYS.forEach(k=>{ const o = OBJ[k], d = Math.hypot(o.x - P.x, o.y - P.y); if(d < bd){ bd = d; b = k; } }); return b; }
+function act(){ if(paused) return; const k = nearest(); if(k) interact(k); else { say = 'There is nothing here. Try a thing.'; sayT = 1.5; } }
+/* ------------ input */
+const down = {}; let kbuf = [], tbuf = '';
+const KON = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
+addEventListener('keydown', ev=>{ idle = 0; const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key; down[k] = true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(ev.key)) ev.preventDefault();
+  if(paused) return;
+  kbuf.push(k); kbuf = kbuf.slice(-10); if(kbuf.join() === KON.join()) endingShow('konami');
+  if(ev.key.length === 1){ tbuf = (tbuf + k).slice(-5); if(tbuf === 'worst') endingShow('worst'); if(tbuf === 'xyzzy') endingShow('xyzzy'); }
+  if(k === ' ' || k === 'e') act();
+  if(k === 'j' && P.hop <= 0){ P.hop = .4; S.jumps++; if(S.jumps >= 20) endingShow('jump20'); }
+  if(k === 'z'){ P.dance = 1; S.dances++; if(S.dances >= 10) endingShow('dance10'); }
+  if(ev.key === 'Escape'){ S.esc++; if(S.esc >= 3) endingShow('esc3'); } });
+addEventListener('keyup', ev=>{ const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key; down[k] = false; });
+document.querySelectorAll('#pad button').forEach(b=>{ const k = b.dataset.k; const on = e=>{ e.preventDefault(); idle = 0; if(k === 'act') act(); else down[k] = true; }, off = e=>{ e.preventDefault(); if(k !== 'act') down[k] = false; }; b.addEventListener('touchstart', on); b.addEventListener('touchend', off); b.addEventListener('mousedown', on); b.addEventListener('mouseup', off); });
+if('ontouchstart' in window) $('pad').style.display = 'flex';
+$('title').onclick = ()=>{ if(paused) return; S.title++; save(); if(S.title >= 10) endingShow('title10'); };
+$('ping').onclick = ()=>{ if(paused) return; S.ping++; save(); if(S.ping >= 5) endingShow('ping5'); };
+/* ------------ update and draw */
+function update(dt){ if(paused) return; S.time += dt; idle += dt;
+  if(idle >= 30) endingShow('idle30'); if(S.time >= 300) endingShow('wait5');
+  const sp = 150; let dx = 0, dy = 0; if(down.ArrowLeft || down.a) dx -= 1; if(down.ArrowRight || down.d) dx += 1; if(down.ArrowUp || down.w) dy -= 1; if(down.ArrowDown || down.s) dy += 1;
+  if(dx || dy){ const l = Math.hypot(dx, dy); P.x += dx/l*sp*dt; P.y += dy/l*sp*dt; S.steps += sp*dt/20; if(S.steps >= 1000) endingShow('marathon'); }
+  if(P.hop > 0) P.hop -= dt; if(P.dance > 0) P.dance -= dt; if(sayT > 0) sayT -= dt;
+  if(P.x < -6){ P.x = -6; endingShow('edgeL'); } if(P.x > W + 6){ P.x = W + 6; endingShow('edgeR'); } if(P.y < -6){ P.y = -6; endingShow('edgeT'); } if(P.y > H + 6){ P.y = H + 6; endingShow('edgeB'); } }
+function draw(){ g.fillStyle = '#6fbf5a'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(0,0,0,.06)'; for(let x = 0; x < W; x += 40) for(let y = 0; y < H; y += 40) if(((x + y)/40) % 2) g.fillRect(x, y, 40, 40);
+  g.font = '700 12px sans-serif'; g.textAlign = 'center';
+  KEYS.forEach(k=>{ const o = OBJ[k]; g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(o.x - 22, o.y + 16, 44, 8); g.fillStyle = o.c; g.fillRect(o.x - 20, o.y - 20, 40, 40); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(o.x - 20, o.y - 20, 40, 6); g.fillStyle = '#fff'; g.fillText(o.n, o.x, o.y + 38); if(S.cnt[k]){ g.fillStyle = '#ffd84a'; g.fillText('x' + S.cnt[k], o.x, o.y - 26); } });
+  const hy = P.hop > 0 ? Math.sin((.4 - P.hop)/.4*Math.PI)*22 : 0, dz = P.dance > 0 ? Math.sin(P.dance*30)*5 : 0;
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(P.x - 12, P.y + 12, 24, 6); g.fillStyle = '#fff'; g.fillRect(P.x - 12 + dz, P.y - 14 - hy, 24, 26); g.fillStyle = '#222'; g.fillRect(P.x - 7 + dz, P.y - 8 - hy, 5, 5); g.fillRect(P.x + 3 + dz, P.y - 8 - hy, 5, 5);
+  const k = nearest(); if(k && !paused){ g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(P.x - 50, P.y - 52, 100, 18); g.fillStyle = '#fff'; g.fillText('Space: ' + OBJ[k].n, P.x, P.y - 39); }
+  if(sayT > 0){ g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(W/2 - 220, H - 44, 440, 28); g.fillStyle = '#fff'; g.font = '700 15px sans-serif'; g.fillText(say, W/2, H - 25); } }
+let last = performance.now(); (function loop(t){ requestAnimationFrame(loop); const dt = Math.min(.1, (t - last)/1000); last = t; update(dt); draw(); })(last);
+/* ------------ the worst parts: fake lag, fake crash, fake shop (all jokes) */
+const ping = $('ping'); let lagging = false;
+function lag(ms){ lagging = true; ping.textContent = 'PING ' + (900 + Math.floor(Math.random()*9000)) + ' ms'; ping.style.color = '#ff6b6b'; setTimeout(()=>{ const t0 = performance.now(); while(performance.now() - t0 < ms){} lagging = false; ping.style.color = '#fff'; }, 120); }
+setInterval(()=>{ if(!lagging) ping.textContent = 'PING ' + (20 + Math.floor(Math.random()*40)) + ' ms'; }, 1500);
+(function sched(){ setTimeout(()=>{ if(!paused) lag(400 + Math.random()*900); sched(); }, 8000 + Math.random()*10000); })();
+function crash(){ if(paused && $('crashOv').style.display === 'flex') return; const was = paused; paused = true; const o = $('crashOv'); o.style.display = 'flex';
+  o.innerHTML = '<div style="font:900 28px monospace">WORST GAME EVER HAS STOPPED WORKING</div><div style="font-family:monospace;color:#cfd8ff;max-width:560px;margin-top:10px">Error 0xBADC0FFEE: the grass has gone missing.<br>Please wait while we blame your computer...</div><div style="width:300px;height:14px;border:2px solid #fff;margin-top:18px"><div id="cf" style="height:100%;width:0;background:#4aa3ff"></div></div><div id="cp" style="font-family:monospace;margin-top:6px">0%</div><div style="color:#8aa;margin-top:14px;font-size:12px">(Just a joke. Your game and your progress are fine.)</div>';
+  let p = 0; const iv = setInterval(()=>{ p += Math.random()*9; if(p >= 99){ p = 99; clearInterval(iv); setTimeout(()=>{ $('cp').textContent = 'Just kidding!'; const b = document.createElement('button'); b.textContent = 'RESTART (it did not need one)'; b.style.cssText = 'background:#fff;color:#0a3a9a'; b.onclick = ()=>{ o.style.display = 'none'; paused = was && ending; if(!ending) paused = false; endingShow('crash'); if(!ending) paused = false; }; o.appendChild(b); }, 3000); } $('cf').style.width = p + '%'; $('cp').textContent = Math.floor(p) + '%'; }, 450); }
+(function sched(){ setTimeout(()=>{ if(!paused) crash(); sched(); }, 70000 + Math.random()*80000); })();
+const ITEMS = [['Wooden Floor (you are standing on it)', '$99.99'], ['One (1) Pebble', '$49.99'], ['Premium Air (limited edition)', '$19.99'], ['Golden Grass Skin (it is still grass)', '$149.99'], ['Lag Remover (does not work)', '$999.99'], ['Gem Pack of Nothing', '$4.99']];
+function shop(extra){ if($('shopOv').style.display === 'flex') return; const was = paused; paused = true; const o = $('shopOv'); o.style.display = 'flex';
+  o.innerHTML = '<div style="font:900 26px sans-serif;color:#ffd84a">' + (extra || 'MEGA GEM STORE') + '</div><div style="color:#ffb;font-size:13px;margin:6px 0 12px">FAKE SHOP. A joke only. No real money is used and nothing is ever charged.</div>';
+  ITEMS.slice(0, 4).forEach((it, i)=>{ const b = document.createElement('button'); b.textContent = it[0] + ' - ' + it[1] + (S.bought[i] ? '  (owned!)' : ''); b.style.cssText = 'display:block;margin:5px;background:#ffd84a;color:#2a1a00;width:min(440px,90vw)'; b.onclick = ()=>{ S.bought[i] = 1; save(); b.textContent = 'PURCHASE FAILED: your wallet is too serious. (Nothing was charged. Counted as bought anyway.)'; b.style.background = '#ff8a8a'; if(Object.keys(S.bought).length >= 4){ endingShow('allshop'); } }; o.appendChild(b); });
+  const x = document.createElement('button'); x.textContent = 'Close'; x.style.cssText = 'background:#444;color:#ccc'; x.onclick = ()=>{ o.style.display = 'none'; paused = ending ? true : false; }; o.appendChild(x); }
+$('buy').onclick = ()=>{ if(!paused) shop(); };
+(function sched(){ setTimeout(()=>{ if(!paused) shop('LIMITED OFFER! 99% OFF (of nothing)'); sched(); }, 90000 + Math.random()*90000); })();
+$('go').onclick = ()=>{ $('startOv').style.display = 'none'; paused = false; hud(); checkFinal(); };
+$('reset').onclick = ()=>{ S = {found:{}, cnt:{}, steps:0, jumps:0, dances:0, esc:0, ping:0, title:0, bought:{}, time:0}; save(); hud(); $('reset').textContent = 'progress erased'; };
+hud();
+window.__wge = {S, total, ENDINGS, interact, act, endingShow, crash, shop, P, nFound, setPaused:v=>{ paused = v; }, tick:update, get ending(){ return ending; }, get S2(){ return S; }};
+})();
+</script></body></html>
