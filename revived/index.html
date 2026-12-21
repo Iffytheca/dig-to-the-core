@@ -16574,6 +16574,7 @@ if(window.__dig) Object.assign(window.__dig, {blockStats, hardLvl, powLvl, goMai
     const flame = new THREE.Mesh(new THREE.ConeGeometry(.3,1.2,8), new THREE.MeshBasicMaterial({color:0xffa030})); flame.position.y = -.5; flame.rotation.x = Math.PI; flame.visible = false; g.add(flame);
     return {g, body, legL, legR, armL, armR, head, prop, chute, barrel, flame, nt};
   }
+  window.__buildBob = buildBob;
   function surfY(x, z){ return BIOME.surfH(Math.floor(x), Math.floor(z)); }
   function ground(x, z){ const s = surfY(x, z); return groundTop(Math.floor(x), s + .5, Math.floor(z)) < s - 1.5 ? -1 : 0; }    // 0, or -1 for a hole
   function spawnGroup(force){
@@ -18075,6 +18076,161 @@ try{
 }catch(e){console.warn("part",'20-core.js',e)}
 
 try{
+/* REVIVED part 22: the ending cutscene, played INSIDE the real game with its own textured blocks,
+   lights, shadows, bloom and characters (real Bobs, Baba Caka, Newton). Runs inside the game's main
+   script so it can use the game's scene, renderer and block textures. Esc / Space / Enter skips.
+   window.__coreCutscene(startSec) plays it. */
+(function(){
+  const TOTAL = 104, OX = 60000, OZ = 60000, OY = 0;
+  const sm = x=>{ x = Math.max(0, Math.min(1, x)); return x*x*(3 - 2*x); };
+  const cl = (x,a,b)=>Math.max(a, Math.min(b, x));
+  const mats = {};
+  function matFor(name, tint){
+    const key = name + (tint||'');
+    if(mats[key]) return mats[key];
+    const i = ALL_LAYERS.findIndex(l=>l.name === name), L = ALL_LAYERS[i < 0 ? 5 : i];
+    let m;
+    if(L.name === 'Grass'){
+      const soil = ALL_LAYERS.filter(x=>x.name === 'Soil')[0];
+      const top = new THREE.MeshLambertMaterial({map:makeTex(L, 1)}), side = new THREE.MeshLambertMaterial({map:makeTex(soil, 2, L.base)}), bot = new THREE.MeshLambertMaterial({map:makeTex(soil, 3)});
+      m = [side, side, top, bot, side, side];
+    } else {
+      const tex = makeTex(L, (i < 0 ? 5 : i) + 1);
+      m = new THREE.MeshLambertMaterial({map:tex});
+      m.emissiveMap = tex; m.emissive = new THREE.Color(0x000000);
+      if(L.glow > 0) m.emissive = new THREE.Color(L.glow, L.glow, L.glow);
+    }
+    return mats[key] = m;
+  }
+  function cloneMat(m){ return Array.isArray(m) ? m.map(x=>x.clone()) : m.clone(); }
+  const BOX = new THREE.BoxGeometry(1, 1, 1);
+  function cubes(mat, cells, group, o){
+    o = o || {};
+    const im = new THREE.InstancedMesh(BOX, mat, cells.length), mx = new THREE.Matrix4(), c = new THREE.Color();
+    cells.forEach((p, k)=>{ mx.makeScale(p[3] || 1, p[3] || 1, p[3] || 1); mx.setPosition(OX + p[0], OY + p[1], OZ + p[2]); im.setMatrixAt(k, mx); const v = .82 + ((p[0]*7 + p[1]*13 + p[2]*17) % 9 + 9) % 9 * .025; c.setRGB(v, v, v); im.setColorAt(k, c); });
+    im.castShadow = im.receiveShadow = true; im.frustumCulled = false; group.add(im); return im;
+  }
+  window.__coreCutscene = function(startAt){
+    if(window.__cutOn) return; window.__cutOn = 1;
+    try{ document.exitPointerLock(); }catch(e){}
+    const G = new THREE.Group(); scene.add(G);
+    /* ----- hide the game's screen furniture while the film plays */
+    const hid = [], hidSet = new Set(); let hidT = -9;
+    const hideUI = ()=>{ [].slice.call(document.body.children).forEach(el=>{ if(el === renderer.domElement || el === overlay || el.tagName === 'SCRIPT' || el.tagName === 'STYLE') return; if(!hidSet.has(el)){ hidSet.add(el); hid.push([el, el.style.cssText]); } el.style.setProperty('display', 'none', 'important'); }); };
+    const camKids = camera.children.map(c=>[c, c.visible]); camera.children.forEach(c=>c.visible = false);
+    const saved = {fog:scene.fog, bg:scene.background, amb:ambient.intensity, sunI:sun.intensity, sp:sun.position.clone(), tp:sun.target.position.clone()};
+    const overlay = document.createElement('div'); overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483600;pointer-events:none';
+    const cap = document.createElement('div'); cap.style.cssText = 'position:absolute;left:0;right:0;bottom:9%;text-align:center;color:#fff3d0;font:700 26px/1.3 Georgia,serif;text-shadow:0 2px 8px #000;padding:0 8%;opacity:0;transition:opacity .8s';
+    const cred = document.createElement('div'); cred.style.cssText = 'position:absolute;left:0;right:0;top:100%;text-align:center;color:#fff3d0;font:700 24px/2 Georgia,serif;text-shadow:0 2px 8px #000';
+    const fade = document.createElement('div'); fade.style.cssText = 'position:absolute;inset:0;background:#000;opacity:1';
+    const skip = document.createElement('div'); skip.textContent = 'Skip (Esc)'; skip.style.cssText = 'position:absolute;right:14px;top:12px;color:#fff;opacity:.55;font:600 13px sans-serif;cursor:pointer;pointer-events:auto';
+    overlay.append(cap, cred, fade, skip); overlay.id = 'cutov'; document.body.appendChild(overlay); hideUI();
+    const hideCss = document.createElement('style'); hideCss.textContent = 'body > *:not(canvas):not(#cutov):not(script):not(style){display:none!important}'; document.head.appendChild(hideCss);
+    cred.innerHTML = '<div style="font-size:44px;margin-bottom:30px;letter-spacing:4px">DEEP CHAOS DIGGERS</div>The Miner<br>The Tiny Sun<br>The Bobs<br>Isaac Newton and his apple<br>Baba Caka<br>The Shopkeeper<br><br><div style="opacity:.8">A game by</div><div style="font-size:40px">ABDULLAH</div><br>Thank you for playing.';
+    /* ----- the shaft: square rings of real textured blocks (one group per two levels so warmth can climb) */
+    const STR = y=>y < 7 ? 'Hot Rock' : y < 15 ? 'Bedrock' : y < 25 ? 'Hard Rock' : y < 35 ? 'Rock' : y < 44 ? 'Clay' : y < 52 ? 'Tough Dirt' : y < 58 ? 'Dirt' : 'Soil';
+    const lv = [];
+    for(let y = 0; y < 62; y += 2){
+      const cells = []; for(let yy = y; yy < y + 2; yy++) for(let x = -13; x <= 13; x++) for(let z = -13; z <= 13; z++){ const r = Math.max(Math.abs(x), Math.abs(z)); if(r >= 12) cells.push([x, yy, z]); }
+      const mt = cloneMat(matFor(STR(y))); const mm = Array.isArray(mt) ? mt : [mt];
+      mm.forEach(q=>{ q.emissive = new THREE.Color(0xff9030); q.emissiveMap = q.map; q.emissiveIntensity = 0; });
+      lv.push({y:y, mats:mm, im:cubes(mt, cells, G)});
+    }
+    /* chamber floor, lava pool and a stone plinth */
+    const fl = [], lava = [], plin = [];
+    for(let x = -13; x <= 13; x++) for(let z = -13; z <= 13; z++){ const r = Math.hypot(x, z); if(r > 13.5) continue; if(r > 8 && r < 10.6) lava.push([x, -2, z]); else fl.push([x, -2, z]); if(Math.max(Math.abs(x), Math.abs(z)) <= 3) plin.push([x, -1, z]); }
+    cubes(matFor('Hot Rock'), fl, G); const lm = cloneMat(matFor('Magma')); lm.emissiveIntensity = 1; cubes(lm, lava, G); cubes(matFor('Bedrock'), plin, G);
+    /* ledges for Bobs, Newton, Baba Caka */
+    [15, 26, 38].forEach(y=>{ const c = []; for(let x = -9; x <= 9; x++) for(let z = 0; z <= 9; z++) c.push([x, y - 1, z]); cubes(matFor('Dirt'), c, G); });
+    /* the sleeping sun: a voxel ball of Core blocks that glow */
+    const sunG = new THREE.Group(); sunG.position.set(OX, OY + 5.5, OZ); G.add(sunG);
+    const sunM = cloneMat(matFor('Hot Metal')), sunInner = cloneMat(matFor('Core'));
+    [sunM, sunInner].forEach(q=>{ q.emissive = new THREE.Color(0x330800); });
+    { const a = [], b = []; for(let x = -4; x <= 4; x++) for(let y = -4; y <= 4; y++) for(let z = -4; z <= 4; z++){ const d = Math.sqrt(x*x + y*y + z*z); if(d > 4.1) continue; (d > 2.8 ? a : b).push([x * .8, y * .8, z * .8, .8]); }
+      const grp = {position:{x:0,y:0,z:0}}; [[sunM, a], [sunInner, b]].forEach(([m, c])=>{ const im = new THREE.InstancedMesh(BOX, m, c.length), mx = new THREE.Matrix4(); c.forEach((p, k)=>{ mx.makeScale(.8, .8, .8); mx.setPosition(p[0], p[1], p[2]); im.setMatrixAt(k, mx); }); im.frustumCulled = false; sunG.add(im); }); }
+    const sunL = new THREE.PointLight(0xff7733, 1, 90, 1.2); sunL.position.set(OX, OY + 6, OZ); G.add(sunL);
+    const waveL = new THREE.PointLight(0xffc060, 0, 40, 1.4); G.add(waveL);
+    /* ----- characters: the game's own models */
+    const buildBob = window.__buildBob; const bobs = [], put = (o, x, y, z, s, ry)=>{ o.position.set(OX + x, OY + y, OZ + z); o.scale.setScalar(s || 1.8); o.rotation.y = ry || 0; G.add(o); return o; };
+    const HATS = [0xe03c3c, 0x3c8ae0, 0xe0c03c, 0x4ac84a, 0xc84ae0, 0xe08a3c];
+    for(let i = 0; i < 6; i++){ const b = buildBob('Bob', {shirt:[0x3a6ad0, 0x3ab04a, 0xe0a020, 0xb040c0, 0xe05050, 0x30b0b0][i], hat:HATS[i]}); b.nt.visible = false; put(b.g, -6 + i*2.4, 15, 4.5 - (i%2)*1.6, 1.9, .3 - i*.1); bobs.push({b:b, y:15, i:i, up:0}); }
+    const mn = buildBob('Miner', {shirt:0x2a5ab0, hat:0xf0a020, noProp:false, acc:[[.5, .12, .5, 0xf0a020, 0, 1.64, 0], [.12, .12, .12, 0xffffcc, 0, 1.66, .26], [.07, .8, .07, 0x6b4423, .42, .95, .2], [.4, .09, .09, 0x999999, .42, 1.34, .2]]}); mn.nt.visible = false; mn.prop.visible = false; put(mn.g, -7, -1, 5, 2, 1.0);
+    let nwm = null; try{ nwm = newtonG.clone(true); nwm.visible = true; nwm.traverse(o=>o.visible = true); put(nwm, -3, 26, 4.6, 1.6, .2); }catch(e){ nwm = null; }
+    let bbm = null; try{ bbm = window.__baba.g.clone(true); bbm.visible = true; put(bbm, 0, 38, 4.6, 1.5, 0); }catch(e){ bbm = null; }
+    /* Newton's tree: Dirt trunk, Grass leaf blocks, a red apple */
+    { const tr = [], lf = []; for(let y = 0; y < 4; y++) tr.push([4, 26 + y, 3]); for(let x = -1; x <= 1; x++) for(let z = -1; z <= 1; z++) for(let y = 0; y < 2; y++) lf.push([4 + x, 30 + y, 3 + z]); cubes(matFor('Soil'), tr, G); cubes(matFor('Grass'), lf, G); }
+    const apple = new THREE.Mesh(new THREE.BoxGeometry(.5, .5, .5), new THREE.MeshLambertMaterial({color:0xdd2222, emissive:0x330000})); G.add(apple);
+    /* surface: meadow with a hole over the shaft, trees, Bobs and animals */
+    { const g = [], tr = [], lf = []; for(let x = -40; x <= 40; x++) for(let z = -50; z <= 40; z++){ if(Math.abs(x) <= 13 && Math.abs(z) <= 13) continue; g.push([x, 62, z]); }
+      for(let k = 0; k < 26; k++){ const tx = -34 + (k * 29) % 70, tz = -48 + (k * 17) % 36; if(Math.abs(tx) < 16 && Math.abs(tz) < 16) continue; for(let y = 0; y < 4; y++) tr.push([tx, 63 + y, tz]); for(let x = -1; x <= 1; x++) for(let z = -1; z <= 1; z++) for(let y = 0; y < 2; y++) lf.push([tx + x, 67 + y, tz + z]); }
+      cubes(matFor('Grass'), g, G); cubes(matFor('Soil'), tr, G); cubes(matFor('Grass'), lf, G); }
+    const crowd = []; for(let k = 0; k < 6; k++){ const b = buildBob('Bob', {shirt:[0x3a6ad0, 0x3ab04a, 0xe0a020, 0xb040c0, 0xe05050, 0x30b0b0][k], hat:HATS[k]}); b.nt.visible = false; put(b.g, -10 + k*4, 63, 19 + (k%2)*3, 1.9, Math.PI); crowd.push({b:b, i:k}); }
+    ['cow', 'pig', 'sheep', 'chicken'].forEach((t, k)=>{ try{ const a = buildAnimal(t); a.traverse(o=>{ o.castShadow = true; }); put(a, -6 + k*5, 63, 25, 1.8, Math.PI); }catch(e){} });
+    const dawn = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({color:0xffe070})); dawn.scale.setScalar(14); G.add(dawn);
+    /* ----- camera path (relative to the set) */
+    const K = [[0,0,66,10, 0,60,0],[8,0,44,10, 0,34,0],[16,0,14,10, 0,5,0],[22,0,3,11, 0,2,0],[30,-4,2,9, 0,3,0],[38,0,2,11, 0,4,0],[46,0,7,12, 0,10,0],[54,0,16,11, 0,15,2],[62,0,27,11, -1,27,2],[70,0,39,11, 0,39,2],[78,0,56,11, 0,60,0],[86,0,66,24, 0,68,-10],[94,0,64.5,32, 0,69,-40],[TOTAL,0,64.5,34, 0,70,-40]];
+    const camAt = t=>{ for(let i = 0; i < K.length - 1; i++){ const a = K[i], b = K[i+1]; if(t <= b[0]){ const u = sm((t - a[0])/(b[0] - a[0])); const p = [0,1,2,3,4,5].map(j=>a[j+1] + (b[j+1] - a[j+1])*u); camera.position.set(OX + p[0], OY + p[1], OZ + p[2]); camera.lookAt(OX + p[3], OY + p[4], OZ + p[5]); return; } } };
+    const CAPS = [[2,8,'Far above, the world had been growing cold for a very long time.'],[16,23,'At the very bottom, a tiny sun was fast asleep.'],[28,33,'One careful tap of a pickaxe.'],[41,47,'It woke up. It had only been lonely.'],[48,54,'And warmth climbed all the way back up.'],[61,67,'Newton: Ow. ...Gravity still works.'],[70,76,'Baba Caka: A plus. For everyone.'],[82,88,'Thank you for digging.']];
+    /* ----- sound */
+    let AC = null, master = null; const sunOsc = [];
+    try{ AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = 0; master.connect(AC.destination); master.gain.linearRampToValueAtTime(.35, AC.currentTime + 3);
+      [110, 165, 220].forEach(f=>{ const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.value = .12; o.connect(g); g.connect(master); o.start(); sunOsc.push(o); }); }catch(e){}
+    const note = (f, dur, vol, type)=>{ if(!AC) return; const o = AC.createOscillator(), g = AC.createGain(); o.type = type || 'triangle'; o.frequency.value = f; const t = AC.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol || .18, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + .05); };
+    const NOTES = [261.6, 329.6, 392, 523.3, 659.3, 784, 1046.5]; let nextBeat = 0, nextNote = 40, ni = 0;
+    /* ----- run it: drive the camera from inside the game's own render call */
+    let t0 = performance.now() - (startAt || 0)*1000, done = false, lastCap = '', ended = false, T = 0;
+    const sky = new THREE.Color(), black = new THREE.Color(0x050302), blue = new THREE.Color(0x87cdf0);
+    const render0 = renderer.render;
+    renderer.render = function(s, c){
+      if(done) return render0.apply(this, arguments);
+      T = (performance.now() - t0)/1000; update(T);
+      return render0.apply(this, arguments);
+    };
+    function update(t){
+      if(t - hidT > .4){ hidT = t; hideUI(); }
+      camAt(Math.min(t, TOTAL));
+      fade.style.opacity = t < 2.5 ? 1 - t/2.5 : 0;
+      const wake = sm((t - 33)/10), wave = t < 34 ? -10 : (t - 34)*2.2;
+      sunG.scale.setScalar(1 + Math.sin(t*1.3)*.03*(1 - wake) + wake*(.22 + .05*Math.sin(t*3))); sunG.rotation.y = t*.05;
+      const hot = new THREE.Color(0x330800).lerp(new THREE.Color(0xff9a20), wake);
+      sunM.emissive.copy(hot); sunInner.emissive.copy(new THREE.Color(0x550a00).lerp(new THREE.Color(0xffe080), wake));
+      sunL.intensity = 1.2 + wake*5; sunL.color.set(0xff6a2a).lerp(new THREE.Color(0xffd070), wake);
+      waveL.position.set(OX, OY + Math.min(wave, 64), OZ + 6); waveL.intensity = t > 34 && t < 84 ? 2.2 : 0;
+      lv.forEach(l=>{ const lit = sm((wave - l.y)/6) * .6; l.mats.forEach(m=>m.emissiveIntensity = lit); });
+      const sunUp = sm((t - 80)/12);
+      scene.background = sky.copy(black).lerp(blue, sm((t - 82)/8)); scene.fog = new THREE.Fog(sky.getHex(), 30, t > 82 ? 400 : 140);
+      ambient.intensity = .5 + wake*.3 + sunUp*.05; sun.intensity = .25 + sunUp*.55 + (t > 82 ? 0 : wake*.3);
+      const cy = camera.position.y - OY; sun.position.set(OX + 16, OY + cy + 30, OZ + 12); sun.target.position.set(OX, OY + cy, OZ); sun.target.updateMatrixWorld();
+      dawn.position.set(OX + 12, OY + 52 + sunUp*20, OZ - 90); dawn.visible = t > 80;
+      bobs.forEach(o=>{ const up = wave > o.y - 3; o.up = up; const b = o.b, hop = up ? Math.abs(Math.sin(t*5 + o.i))*.5 : 0; b.g.position.y = OY + o.y + hop*1.8; b.armL.rotation.z = up ? -2.4 + Math.sin(t*8 + o.i)*.4 : 0; b.armR.rotation.z = up ? 2.4 - Math.sin(t*8 + o.i)*.4 : 0; b.prop.rotation.y = t*(up ? 18 : 2); });
+      crowd.forEach(o=>{ const b = o.b, on = t > 84, hop = on ? Math.abs(Math.sin(t*4 + o.i))*.5 : 0; b.g.position.y = OY + 63 + hop*1.8; b.armL.rotation.z = on ? -2.4 + Math.sin(t*7 + o.i)*.4 : 0; b.armR.rotation.z = on ? 2.4 - Math.sin(t*7 + o.i)*.4 : 0; b.prop.rotation.y = t*10; });
+      apple.position.set(OX + 5.2, OY + (t < 60 ? 30.5 : Math.max(28.2, 30.5 - (t - 60)*(t - 60)*1.8)), OZ + 3);
+      if(nwm && t > 62.5 && t < 64) nwm.position.y = OY + 26 - .1*Math.sin((t - 62.5)*Math.PI/1.5);
+      if(bbm) bbm.position.y = OY + 38 + (t > 69 ? Math.abs(Math.sin(t*2.4))*.15 : 0);
+      mn.armR.rotation.x = (t > 29 && t < 33) ? -1.2 + Math.sin((t - 29)*6)*.7 : 0;
+      if(AC){ if(t < 34 && t > nextBeat){ note(60, .5, .35, 'sine'); setTimeout(()=>note(55, .5, .25, 'sine'), 260); nextBeat = t + 1.7; }
+        if(t >= nextNote && t < 86){ note(NOTES[ni % NOTES.length]*(t > 70 ? 1 : .5), 1.6, .14); ni += 1 + (ni%3 === 2 ? 1 : 0); nextNote = t + .55; }
+        if(t > 33 && t < 34) sunOsc.forEach((o, i)=>o.frequency.setTargetAtTime([220, 330, 440][i], AC.currentTime, 2));
+        if(t > 82) master.gain.setTargetAtTime(0, AC.currentTime, 4); }
+      let c = ''; CAPS.forEach(k=>{ if(t >= k[0] && t < k[1]) c = k[2]; }); if(c !== lastCap){ lastCap = c; if(c) cap.textContent = c; cap.style.opacity = c ? 1 : 0; }
+      if(t > 89) cred.style.top = (100 - (t - 89)/(TOTAL - 89)*135) + '%';
+      if(t >= TOTAL && !ended){ ended = true; const b = document.createElement('button'); b.textContent = 'KEEP PLAYING'; b.style.cssText = 'position:absolute;left:50%;bottom:12%;transform:translateX(-50%);padding:12px 30px;font:800 18px sans-serif;border-radius:10px;border:0;background:#ffe9b8;color:#2a1200;cursor:pointer;pointer-events:auto'; b.onclick = end; overlay.appendChild(b); }
+    }
+    function end(){
+      if(done) return; done = true; removeEventListener('keydown', key, true); renderer.render = render0;
+      try{ if(AC) AC.close(); }catch(e){} scene.remove(G); overlay.remove(); hideCss.remove();
+      scene.fog = saved.fog; scene.background = saved.bg; ambient.intensity = saved.amb; sun.intensity = saved.sunI; sun.position.copy(saved.sp); sun.target.position.copy(saved.tp);
+      hid.forEach(h=>h[0].style.cssText = h[1]); camKids.forEach(c=>c[0].visible = c[1]); window.__cutOn = 0;
+    }
+    function key(e){ if(e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter'){ e.preventDefault(); e.stopPropagation(); end(); } }
+    addEventListener('keydown', key, true); skip.onclick = end;
+    window.__cutEnd = end; window.__cutSet = s=>{ t0 = performance.now() - s*1000; };
+  };
+})();
+
+}catch(e){console.warn("part",'22-ending-world.js',e)}
+
+try{
 /* LN-baba start (run): Baba Caka, the immortal night baboon. He never insta-kills you and can never be killed (Irfan 2026-10-27) */
 (function(){
   const pick = a=>a[Math.floor(Math.random()*a.length)];
@@ -18566,151 +18722,6 @@ try{
 <script>/* 12-tag.js */
 /* small version tag, bottom-left */
 (function(){var d=document.createElement("div");d.textContent="Deep Chaos Diggers REVIVED R2 (Build 40 base)";d.style.cssText="position:fixed;left:8px;bottom:6px;color:#fff;opacity:.5;font:600 11px sans-serif;z-index:5;pointer-events:none";document.body.appendChild(d)})();
-
-</script>
-<script>/* 13-ending.js */
-/* REVIVED part 13: the ending cutscene. A short film in the game's own voxel style:
-   down the shaft to the sleeping sun, it wakes, warmth climbs the tunnel past the Bobs,
-   Newton and Baba Caka, dawn over the meadow, credits. Esc / Space / Enter skips.
-   window.__coreCutscene(startSec) plays it (startSec is for testing). */
-(function(){
-  var TOTAL=104;
-  function smooth(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
-  function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
-  window.__coreCutscene=function(startAt){
-    if(window.__cutOn||typeof THREE==="undefined")return; window.__cutOn=1;
-    try{document.exitPointerLock()}catch(e){}
-    var W=innerWidth,H=innerHeight;
-    var wrap=document.createElement("div");wrap.style.cssText="position:fixed;inset:0;z-index:2147483600;background:#000";
-    var cv=document.createElement("canvas");cv.style.cssText="width:100%;height:100%;display:block";wrap.appendChild(cv);
-    var cap=document.createElement("div");cap.style.cssText="position:absolute;left:0;right:0;bottom:9%;text-align:center;color:#fff3d0;font:700 26px/1.3 Georgia,serif;text-shadow:0 2px 8px #000;padding:0 8%;opacity:0;transition:opacity .8s;pointer-events:none";wrap.appendChild(cap);
-    var cred=document.createElement("div");cred.style.cssText="position:absolute;left:0;right:0;top:100%;text-align:center;color:#fff3d0;font:700 24px/2 Georgia,serif;text-shadow:0 2px 8px #000;pointer-events:none";wrap.appendChild(cred);
-    var skip=document.createElement("div");skip.textContent="Skip (Esc)";skip.style.cssText="position:absolute;right:14px;top:12px;color:#fff;opacity:.55;font:600 13px sans-serif;cursor:pointer";wrap.appendChild(skip);
-    var fade=document.createElement("div");fade.style.cssText="position:absolute;inset:0;background:#000;opacity:1;pointer-events:none";wrap.appendChild(fade);
-    document.body.appendChild(wrap);
-    var R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setSize(W,H,false);R.setPixelRatio(Math.min(1.5,devicePixelRatio||1));
-    var S=new THREE.Scene();S.background=new THREE.Color(0x000000);S.fog=new THREE.Fog(0x000000,25,90);
-    var C=new THREE.PerspectiveCamera(60,W/H,.1,300);
-    S.add(new THREE.AmbientLight(0x886655,1.0));var dl=new THREE.DirectionalLight(0xfff4d8,.9);dl.position.set(20,80,40);S.add(dl);
-    function M(c){return new THREE.MeshLambertMaterial({color:c})}
-    function B(w,h,d,mat,x,y,z,p){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);(p||S).add(m);return m}
-    var BM=function(c){return new THREE.MeshBasicMaterial({color:c})};
-    /* ---- the shaft: rings of voxel blocks in strata colours, one lamp per level that lights as warmth rises */
-    var STR=[[0,12,0x3f7d2c],[12,18,0x6b4a2b],[18,30,0x6f6f78],[30,42,0x5a4a60],[42,52,0x7a3a2a],[52,60,0x9a4a18],[60,200,0x4a8a30]];
-    var levels=[];
-    for(var y=0;y<62;y+=1.5){
-      var c=0x777777;STR.forEach(function(s){if(y>=s[0]&&y<s[1])c=s[2]});
-      /* deepest strata are at the bottom: flip so hot rock is near the sun */
-      var cc=y<10?0x9a4a18:y<20?0x7a3a2a:y<32?0x5a4a60:y<44?0x6f6f78:y<56?0x6b4a2b:0x3f7d2c;
-      var mat=M(cc);mat.emissive=new THREE.Color(0xffa040);mat.emissiveIntensity=0;
-      var lamp=BM(0xffe9a0);lamp.visible;
-      for(var i=0;i<40;i++){var a=i/40*Math.PI*2,r=11+((i*7+y)%3)*.35;
-        B(1.6,1.6,1.6,mat,Math.cos(a)*r,y,Math.sin(a)*r)}
-      var L=B(.5,.5,.5,BM(0x332211),Math.cos(.4)*10.2,y+.4,Math.sin(.4)*10.2);
-      levels.push({y:y,mat:mat,lamp:L});
-    }
-    /* ---- chamber floor with lava rim */
-    for(var gx=-11;gx<=11;gx++)for(var gz=-11;gz<=11;gz++){var d=Math.hypot(gx,gz);if(d>11)continue;
-      B(1.05,1,1.05,M(d>8.5?0xd24a14:0x4a3a34),gx,-4.5+(d>8.5?-.3:0),gz)}
-    /* ---- the sleeping sun: a voxel ball in three shades */
-    var sun=new THREE.Group();sun.position.set(0,.2,0);S.add(sun);
-    var sm=[BM(0x551100),BM(0x772200),BM(0x993300)],st=.62;
-    for(var a=-4;a<=4;a++)for(var b=-4;b<=4;b++)for(var c2=-4;c2<=4;c2++){var d2=Math.sqrt(a*a+b*b+c2*c2);if(d2>4.2||d2<2.3&&Math.abs(a)+Math.abs(b)+Math.abs(c2)>6)continue;
-      B(st,st,st,sm[d2<2.2?0:d2<3.3?1:2],a*st,b*st,c2*st,sun)}
-    var sunL=new THREE.PointLight(0xff7733,.5,70,1.3);sunL.position.set(0,.5,0);S.add(sunL);
-    /* ---- characters */
-    function bob(x,y,z,seed){var g=new THREE.Group();g.position.set(x,y,z);S.add(g);
-      var skin=M(0x7a4f2b);B(.9,1,.7,skin,0,.9,0,g);B(.22,.22,.1,BM(0xffffff),-.2,1.2,.36,g);B(.22,.22,.1,BM(0xffffff),.2,1.2,.36,g);B(.08,.08,.1,BM(0),-.2,1.2,.42,g);B(.08,.08,.1,BM(0),.2,1.2,.42,g);
-      B(.3,.45,.3,skin,-.25,.22,0,g);B(.3,.45,.3,skin,.25,.22,0,g);
-      var hat=M([0xe84a4a,0x4a8ae8,0xe8c84a,0x5ac85a][seed%4]);B(.7,.18,.6,hat,0,1.5,0,g);
-      var prop=B(1.1,.06,.16,BM(0xeeeeee),0,1.68,0,g);g.userData={prop:prop,seed:seed,y:y};return g}
-    var bobs=[];for(var i=0;i<6;i++)bobs.push(bob(-3+i*1.2,15,2.5-(i%2)*.8,i));
-    B(9,.6,6,M(0x6b4a2b),0,14.3,3);
-    /* Newton under his apple tree on a ledge */
-    B(9,.6,6,M(0x6b4a2b),0,25.2,3);
-    var nw=new THREE.Group();nw.position.set(-1.5,26,2.4);S.add(nw);
-    B(1,1.3,.8,M(0x3a3a8a),0,.95,0,nw);B(.8,.8,.8,M(0xf0c8a0),0,1.9,0,nw);B(1,.5,.9,M(0xdddddd),0,2.35,0,nw);B(.12,.12,.1,BM(0),-.2,1.95,.41,nw);B(.12,.12,.1,BM(0),.2,1.95,.41,nw);
-    B(.35,.55,.35,M(0x333355),-.25,.28,0,nw);B(.35,.55,.35,M(0x333355),.25,.28,0,nw);
-    B(.7,4,.7,M(0x6b4423),2.2,28,2.2);var leaf=M(0x3f9a3a);[[0,0],[1,0],[-1,0],[0,1],[0,-1]].forEach(function(o){B(2.2,1.6,2.2,leaf,2.2+o[0]*1.4,30.2,2.2+o[1]*1.4)});
-    var apple=B(.5,.5,.5,BM(0xdd2222),-1.3,29,2.4);
-    /* Baba Caka at his old desk, stamping */
-    B(9,.6,6,M(0x6b4a2b),0,37.2,3);
-    var bb=new THREE.Group();bb.position.set(0,38,2.4);S.add(bb);
-    var fur=M(0x4a3826);B(1.3,1.5,.9,fur,0,1.2,0,bb);B(1,.9,.9,fur,0,2.4,0,bb);B(.55,.5,.5,M(0xb02a3c),0,2.25,.6,bb);B(.14,.12,.1,BM(0xffe040),-.25,2.6,.46,bb);B(.14,.12,.1,BM(0xffe040),.25,2.6,.46,bb);
-    var arm=new THREE.Group();arm.position.set(.8,1.7,.3);bb.add(arm);B(.3,1,.3,fur,0,-.4,.4,arm);var stamp=B(.5,.3,.5,BM(0xcc2222),0,-1,.4,arm);
-    B(2.4,.8,1.2,M(0x9a7a4a),0,.4,1.3,bb);B(.9,.05,.7,BM(0xffffff),-.4,.85,1.3,bb);
-    /* the miner, small, by the sun */
-    var mn=new THREE.Group();mn.position.set(-5,-3.5,4);mn.rotation.y=.9;S.add(mn);
-    B(.9,1.2,.6,M(0x2a5ab0),0,.9,0,mn);B(.7,.7,.7,M(0xf0c8a0),0,1.9,0,mn);B(.85,.3,.85,M(0xf0a020),0,2.35,0,mn);B(.2,.15,.2,BM(0xffffcc),0,2.4,.45,mn);
-    var pa=new THREE.Group();pa.position.set(.6,1.4,.2);mn.add(pa);B(.12,1.6,.12,M(0x6b4423),0,-.2,0,pa);B(.9,.18,.18,M(0x999999),0,.6,0,pa);
-    /* surface: meadow, trees, dawn sun */
-    var gm=M(0x4a9a3a);B(160,1,70,gm,0,61.4,-47);B(160,1,70,gm,0,61.4,47);B(70,1,24,gm,-47,61.4,0);B(70,1,24,gm,47,61.4,0);
-    for(var k=0;k<14;k++){var tx=-30+((k*37)%60),tz=-5-((k*23)%40)-6;B(.8,3,.8,M(0x6b4423),tx,63,tz);B(3,2.4,3,M(0x3f9a3a),tx,65,tz)}
-    for(var k=0;k<5;k++)bobs.push(bob(-9+k*4.5,62,17+(k%2)*3,k+2));
-    var dawn=B(12,12,12,BM(0xffd24a),12,50,-80);dawn.visible=false;
-    /* ---- the camera path: [seconds, camera xyz, look xyz] */
-    var K=[[0,0,66,8, 0,60,0],[8,0,44,8, 0,34,0],[16,0,14,8, 0,5,0],[22,0,2,9, 0,0,0],[30,-2,0,8, 0,-1,0],[38,0,0,9, 0,0,0],[46,0,5,9, 0,9,0],[54,0,16,8, 0,15,2],[62,0,27,8, -.5,27,2],[70,0,39,8, 0,39,2],[78,0,56,9, 0,60,0],[86,0,66,22, 0,68,-10],[94,0,64.5,30, 0,69,-40],[TOTAL,0,64.5,32, 0,70,-40]];
-    function cam(t){for(var i=0;i<K.length-1;i++){var a=K[i],b=K[i+1];if(t<=b[0]){var u=smooth((t-a[0])/(b[0]-a[0]));
-      for(var j=0;j<6;j++);var p=[0,0,0,0,0,0].map(function(_,j){return a[j+1]+(b[j+1]-a[j+1])*u});
-      C.position.set(p[0],p[1],p[2]);C.lookAt(p[3],p[4],p[5]);return}}}
-    /* ---- captions (few, short) */
-    var CAPS=[[2,8,"Far above, the world had been growing cold for a very long time."],[16,23,"At the very bottom, a tiny sun was fast asleep."],
-      [28,33,"One careful tap of a pickaxe."],[41,47,"It woke up. It had only been lonely."],[48,54,"And warmth climbed all the way back up."],
-      [61,67,"Newton: Ow. ...Gravity still works."],[70,76,"Baba Caka: A plus. For everyone."],[82,88,"Thank you for digging."]];
-    /* ---- credits */
-    cred.innerHTML='<div style="font-size:44px;margin-bottom:30px;letter-spacing:4px">DEEP CHAOS DIGGERS</div>The Miner<br>The Tiny Sun<br>The Bobs<br>Isaac Newton and his apple<br>Baba Caka<br>The Shopkeeper<br><br><div style="opacity:.8">A game by</div><div style="font-size:40px">ABDULLAH</div><br>Thank you for playing.';
-    /* ---- sound: a soft pad and a heartbeat that turns into a rising melody */
-    var AC=null,master=null,sunOsc=[];
-    try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.0;master.connect(AC.destination);master.gain.linearRampToValueAtTime(.35,AC.currentTime+3);
-      [110,165,220].forEach(function(f){var o=AC.createOscillator(),g=AC.createGain();o.type="sine";o.frequency.value=f;g.gain.value=.12;o.connect(g);g.connect(master);o.start();sunOsc.push(o)})}catch(e){}
-    function note(f,dur,vol,type){if(!AC)return;var o=AC.createOscillator(),g=AC.createGain();o.type=type||"triangle";o.frequency.value=f;var t=AC.currentTime;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.18,t+.05);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.05)}
-    var NOTES=[261.6,329.6,392,523.3,659.3,784,1046.5],nextBeat=0,nextNote=40,ni=0;
-    /* ---- main loop */
-    var t0=performance.now()-(startAt||0)*1000,done=false,raf=0,lastCap="",ended=false;
-    function frame(){
-      if(done)return;raf=requestAnimationFrame(frame);
-      var t=(performance.now()-t0)/1000;
-      cam(Math.min(t,TOTAL));
-      /* fade in / out */
-      fade.style.opacity=t<2.5?1-t/2.5:(t>TOTAL-3?clamp((t-(TOTAL-3))/3,0,1)*0:0);
-      /* sun waking */
-      var wake=smooth((t-33)/10),breath=1+Math.sin(t*1.3)*.03*(1-wake)+wake*(.2+.05*Math.sin(t*3));
-      sun.scale.setScalar(breath);sun.rotation.y=t*.05;
-      var col=new THREE.Color(0x551100).lerp(new THREE.Color(0xffd24a),wake);
-      sm[0].color.copy(col).multiplyScalar(.9);sm[1].color.copy(col);sm[2].color.copy(new THREE.Color(0x993300).lerp(new THREE.Color(0xfff0a0),wake));
-      sunL.intensity=.5+wake*1.6;sunL.color.copy(col);
-      /* warmth wave climbing the shaft */
-      var wave=t<34?-10:(t-34)*2.2;
-      levels.forEach(function(l){var lit=smooth((wave-l.y)/6);l.mat.emissiveIntensity=lit*.55;l.lamp.material.color.setHex(lit>.1?0xffe9a0:0x332211)});
-      S.background.copy(new THREE.Color(0x000000).lerp(new THREE.Color(0x87cdf0),smooth((t-82)/8)));
-      S.fog.color.copy(S.background);S.fog.far=t>82?400:90;
-      dawn.visible=t>80;if(dawn.visible)dawn.position.y=52+smooth((t-80)/16)*20;
-      /* characters */
-      bobs.forEach(function(b){var u=b.userData,on=u.y>50?t>84:t>(44+(wave>14?0:99));var up=u.y>50?t>84:wave>u.y-3;
-        b.position.y=u.y+(up?Math.abs(Math.sin(t*5+u.seed))*.6:0);u.prop.rotation.y=t*(up?18:2)});
-      apple.position.y=t<60?29:Math.max(26.8,29-(t-60)*(t-60)*1.8);if(t>62.5&&t<64)nw.position.y=26-.15*Math.sin((t-62.5)*Math.PI/1.5);
-      arm.rotation.x=t>69?-.6+Math.abs(Math.sin(t*2.4))*1.1:-.3;
-      pa.rotation.z=(t>29&&t<33)?Math.sin((t-29)*5)*.9:0;
-      /* sound cues */
-      if(AC){if(t<34&&t>nextBeat){note(60,.5,.35,"sine");setTimeout(function(){note(55,.5,.25,"sine")},260);nextBeat=t+1.7}
-        if(t>=nextNote&&t<86){note(NOTES[ni%NOTES.length]*(t>70?1:.5),1.6,.14);ni+=1+(ni%3===2?1:0);nextNote=t+.55}
-        if(t>33&&t<34){sunOsc.forEach(function(o,i){o.frequency.setTargetAtTime([220,330,440][i],AC.currentTime,2)})}
-        if(t>82)master.gain.setTargetAtTime(.0,AC.currentTime,4)}
-      /* captions */
-      var c="";CAPS.forEach(function(k){if(t>=k[0]&&t<k[1])c=k[2]});if(c!==lastCap){lastCap=c;if(c)cap.textContent=c;cap.style.opacity=c?1:0}
-      /* credits roll after 88 s */
-      if(t>89)cred.style.top=(100-(t-89)/(TOTAL-89)*135)+"%";
-      if(t>=TOTAL&&!ended){ended=true;finishButton()}
-      R.render(S,C);
-    }
-    function finishButton(){var b=document.createElement("button");b.textContent="KEEP PLAYING";b.style.cssText="position:absolute;left:50%;bottom:12%;transform:translateX(-50%);padding:12px 30px;font:800 18px sans-serif;border-radius:10px;border:0;background:#ffe9b8;color:#2a1200;cursor:pointer";b.onclick=end;wrap.appendChild(b)}
-    function end(){if(done)return;done=true;cancelAnimationFrame(raf);removeEventListener("keydown",key,true);try{if(AC)AC.close()}catch(e){}try{R.dispose()}catch(e){}wrap.remove();window.__cutOn=0}
-    function key(e){if(e.code==="Escape"||e.code==="Space"||e.code==="Enter"){e.preventDefault();e.stopPropagation();end()}}
-    addEventListener("keydown",key,true);skip.onclick=end;
-    window.__cutEnd=end;window.__cutSet=function(s){t0=performance.now()-s*1000};
-    frame();
-  };
-})();
 
 </script>
 </body>
