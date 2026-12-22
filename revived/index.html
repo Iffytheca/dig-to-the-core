@@ -18037,13 +18037,19 @@ try{
         for(let k = 0; k < a[4]; k++){ try{ if(G) setBlock(cx - 1 + k, -(cy + 1), cz, G); }catch(e){} } }); }
     function carve(){ const px = Math.floor(P.x), py = Math.floor(P.y), pz = Math.floor(P.z); for(let x = px - 5; x <= px + 5; x++) for(let z = pz - 5; z <= pz + 5; z++) for(let y = py; y <= py + 6; y++){ try{ setBlock(x, -(y + 1), z, 0); }catch(e){} } }
     function spawnGuard(i){ try{ const g = GATES[i]; carve(); const e = spawnEnemy(g.type, P.x + 3.5, Math.floor(P.y) + .2, P.z + 3.5); if(e){ e.hp = e.max = Math.round(e.max*g.mul); e.guardName = g.name; guard = e; guardGate = i; toast(g.name.toUpperCase() + ' blocks the way down! Beat it to go deeper.'); } }catch(e){ console.warn('LN-newcore guard', e); } }
-    function ending(){ if(st.ended) return; st.ended = 1; try{ persist(); }catch(e){}
-      if(window.__coreCutscene) window.__coreCutscene(); }
+    function playFilm(){ if(!window.__coreCutscene || window.__cutOn) return; st.film = 1; try{ persist(); }catch(e){} window.__coreCutscene(); }
+    function ending(){ if(st.ended) return; st.ended = 1; try{ persist(); }catch(e){} playFilm(); }
+    const watchBtn = document.createElement('button'); watchBtn.id = 'watchEnding'; watchBtn.textContent = 'WATCH ENDING';
+    watchBtn.style.cssText = 'position:fixed;right:14px;bottom:70px;z-index:2147483000;display:none;padding:12px 22px;font:800 16px sans-serif;border-radius:10px;border:2px solid #ffd54a;background:#2a1200;color:#ffe9b8;cursor:pointer';
+    watchBtn.onclick = e=>{ e.stopPropagation(); watchBtn.blur(); playFilm(); };
+    document.body.appendChild(watchBtn);
+    setInterval(()=>{ watchBtn.style.display = (st.ended && !locked && !window.__cutOn) ? 'block' : 'none'; }, 300);
     setInterval(()=>{ try{
       const t = now(), dt = Math.min(.5, (t - tickT)/1000); tickT = t;
       if(!locked || !onEarth()){ hud.style.display = 'none'; return; }
       if(!org){ org = {x:P.x, z:P.z}; if(st.org) org = st.org; else st.org = org; }
       calcCore(); if(!coreStart) return; const d = depthM(); buildSecrets(); buildAreas();
+      if(st.ended && !st.film) playFilm();
       if(Math.hypot(P.x - lx, P.z - lz) > .3){ lx = P.x; lz = P.z; lastMove = t; } else if(t - lastMove > 60000) egg('still'); if(d >= 100) egg('hundred');
       AREAS.forEach((a, i)=>{ if(a.x === undefined || st.area[i]) return; if(Math.hypot(P.x - (a.x + .5), P.y - a.y, P.z - (a.z + .5)) < 6){ st.area[i] = 1; try{ save.coins += 600*(i + 1); persist(); toast('HIDDEN AREA FOUND: ' + a[0] + '. ' + a[1]); }catch(e){} } });
       if(t - scanT > 500){ scanT = t; scan(); }
@@ -18222,7 +18228,8 @@ try{
       scene.fog = saved.fog; scene.background = saved.bg; ambient.intensity = saved.amb; sun.intensity = saved.sunI; sun.position.copy(saved.sp); sun.target.position.copy(saved.tp);
       hid.forEach(h=>h[0].style.cssText = h[1]); camKids.forEach(c=>c[0].visible = c[1]); window.__cutOn = 0;
     }
-    function key(e){ if(e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter'){ e.preventDefault(); e.stopPropagation(); end(); } }
+    const born = performance.now();
+    function key(e){ if(e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter'){ e.preventDefault(); e.stopPropagation(); if(!e.repeat && performance.now() - born > 2000) end(); } }
     addEventListener('keydown', key, true); skip.onclick = end;
     window.__cutEnd = end; window.__cutSet = s=>{ t0 = performance.now() - s*1000; };
   };
